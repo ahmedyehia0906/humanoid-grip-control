@@ -1,0 +1,25 @@
+split,quantity,phase,estimator,predict_average
+test,mass mean abs error,before lift,0.313830895957891,1.4414145431688543
+test,mass mean abs error,first 0.5 s of lift,0.24483046936296313,1.4414145431688543
+test,mass mean abs error,after,0.1821958779976147,1.1573440647419586
+test,mass mean abs error,all,0.20482985329136044,1.2299874073473513
+test,mu mean abs error,before lift,0.029434239809886714,0.22724351297953926
+test,mu mean abs error,first 0.5 s of lift,0.03187197558413778,0.2272435129795393
+test,mu mean abs error,after,0.05670291506208602,0.17604590638947876
+test,mu mean abs error,all,0.05011930443065593,0.18913830971380022
+test,slip precision,all,0.8453758986231266,0.15144204206416442
+test,slip recall,all,0.8437309984190685,0.15144204206416442
+test,share of first slips warned,all,0.9038461538461539,
+test,median warning time of warned slips [s],all,0.18,
+unseen,mass mean abs error,before lift,0.390783966119817,1.4838470785462325
+unseen,mass mean abs error,first 0.5 s of lift,0.3005941107832705,1.483847078546233
+unseen,mass mean abs error,after,0.22444755536092006,1.2553399840999209
+unseen,mass mean abs error,all,0.2603774362897046,1.3300003514096133
+unseen,mu mean abs error,before lift,0.027104951653575512,0.24368505191961667
+unseen,mu mean abs error,first 0.5 s of lift,0.02976867548692293,0.24368505191961665
+unseen,mu mean abs error,after,0.06328891807977507,0.21625231256530755
+unseen,mu mean abs error,all,0.05201044287328055,0.22521544082820266
+unseen,slip precision,all,0.8635519801980198,0.22863047153860605
+unseen,slip recall,all,0.8449163170868832,0.22863047153860605
+unseen,share of first slips warned,all,0.8974008207934336,
+unseen,median warning time of warned slips [s],all,0.18,
