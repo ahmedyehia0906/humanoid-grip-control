@@ -87,34 +87,52 @@ class BoxCarry:
             mujoco.mj_jacBody(self.m, self.d, self.J, None, self.hands[a])
         return self.J[:, 6 + ARMS].T @ self.hand_axes(a)
 
+    def start(self, mass=1., mu=1., seed=1):
+        """Begin an episode. Then call observe() and advance() once per control step."""
+        self.reset(mass, mu, seed)
+        self.k, self.fell, self.box_z = 0, False, []
+        self.x0 = self.d.xpos[self.box][0]
+
+    def observe(self):
+        """Run the frozen policy for this control step."""
+        self.out = self.policy.step(get_obs_from_mujoco(self.d, 29))
+        return self.out
+
+    def advance(self, f=None, on_step=None):
+        """Simulate one control step with added forces f, (2, 3) in hand_axes, or None."""
+        d, out, limits = self.d, self.out, self.policy.torque_limits
+        for _ in range(SUBSTEPS):
+            tau = (out.target_dof_pos - d.qpos[7:36]) * out.dof_kps - d.qvel[6:35] * out.dof_kds
+            if f is not None:
+                for a in (0, 1):
+                    tau[ARMS] += self.force_to_torque(a) @ f[a]
+            d.ctrl[:29] = np.clip(tau, -limits, limits)
+            mujoco.mj_step(self.m, d)
+        self.box_z.append(d.xpos[self.box][2])
+        if on_step:
+            on_step(self, self.k)
+        self.k += 1
+        # Tilt alone is not a fall: the robot bends past 60 degrees to put a heavy box down and stands up again.
+        if d.xpos[self.pelvis][2] < .3:
+            self.fell = True
+
+    def result(self):
+        d, box_z = self.d, self.box_z
+        standing = d.xpos[self.pelvis][2] > .6 and d.xmat[self.pelvis].reshape(3, 3)[2, 2] > .9
+        fell = self.fell or not standing
+        carried = len(box_z) > 270 and min(box_z[150:270]) > .35
+        moved = d.xpos[self.box][0] - self.x0 > 1.
+        return dict(success=bool(not fell and carried and moved), fell=bool(fell), steps=len(box_z))
+
     def run(self, mass=1., mu=1., seed=1, grip=None, on_step=None):
         """grip(env, k, out) -> (2, 3) forces [N] on the box per hand, in hand_axes; called at 50 Hz."""
-        self.reset(mass, mu, seed)
-        d, c, box_z, fell = self.d, self.policy, [], False
-        x0 = d.xpos[self.box][0]
-        for k in range(self.steps):
-            out = c.step(get_obs_from_mujoco(d, 29))
-            active = self.grip_window[0] <= k <= self.grip_window[1]
-            f = np.asarray(grip(self, k, out)) if grip is not None and active else None
-            for _ in range(SUBSTEPS):
-                tau = (out.target_dof_pos - d.qpos[7:36]) * out.dof_kps - d.qvel[6:35] * out.dof_kds
-                if f is not None:
-                    for a in (0, 1):
-                        tau[ARMS] += self.force_to_torque(a) @ f[a]
-                d.ctrl[:29] = np.clip(tau, -c.torque_limits, c.torque_limits)
-                mujoco.mj_step(self.m, d)
-            box_z.append(d.xpos[self.box][2])
-            if on_step:
-                on_step(self, k)
-            # Tilt alone is not a fall: the robot bends past 60 degrees to put a heavy box down and stands up again.
-            if d.xpos[self.pelvis][2] < .3:
-                fell = True
-                break
-        standing = d.xpos[self.pelvis][2] > .6 and d.xmat[self.pelvis].reshape(3, 3)[2, 2] > .9
-        fell = fell or not standing
-        carried = len(box_z) > 270 and min(box_z[150:270]) > .35
-        moved = d.xpos[self.box][0] - x0 > 1.
-        return dict(success=bool(not fell and carried and moved), fell=fell, steps=len(box_z))
+        self.start(mass, mu, seed)
+        while self.k < self.steps and not self.fell:
+            out = self.observe()
+            active = self.grip_window[0] <= self.k <= self.grip_window[1]
+            f = np.asarray(grip(self, self.k, out)) if grip is not None and active else None
+            self.advance(f, on_step)
+        return self.result()
 
 
 def constant_squeeze(newtons):
