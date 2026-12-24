@@ -1,0 +1,87 @@
+"""Run methods over a grid of box masses and friction values and save one CSV row per episode."""
+import argparse
+import csv
+import multiprocessing as mp
+import subprocess
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+import onnxruntime
+import osqp
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from harness import ARMS, BoxCarry, constant_squeeze  # noqa: E402
+from qp_grip import QPGrip, QPParams, desired_squeeze, true_values  # noqa: E402
+
+# S is C without the QP: the same desired squeeze applied directly.
+METHODS = ["A", "B", "S", "C"]
+# (mass [kg], friction) used during development
+DEV_CELLS = [(1, 1.0), (3, 1.0), (3.5, 1.0), (4, 1.0), (4.5, 1.0), (5, 1.0),
+             (3.5, .7), (2, .7), (3, .5), (2, .5), (2, .35)]
+env = None
+
+
+def init_worker():
+    global env
+    env = BoxCarry()
+
+
+def episode(job):
+    """job = (method, mass, mu, seed, QPParams or None)."""
+    method, mass, mu, seed, params = job
+    qp = QPGrip(true_values(mass, mu), params or QPParams()) if method == "C" else None
+    scheduled = constant_squeeze(desired_squeeze(mass, mu, QPParams()))
+    grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp}[method]
+    squeeze, saturated = [], []
+
+    def wrapped(e, k, out):
+        f = grip(e, k, out)
+        squeeze.append(np.mean(f[:, 0]))
+        return f
+
+    def on_step(e, k):
+        if e.grip_window[0] <= k <= e.grip_window[1]:
+            saturated.append(np.any(np.abs(e.d.ctrl[ARMS]) >= .99 * e.policy.torque_limits[ARMS]))
+
+    result = env.run(mass, mu, seed, grip=grip and wrapped, on_step=on_step)
+    return dict(method=method, mass=mass, mu=mu, seed=seed, **result,
+                squeeze_n=round(float(np.mean(squeeze)), 2) if squeeze else 0.0,
+                saturated=round(float(np.mean(saturated)), 3) if saturated else 0.0,
+                infeasible=qp.infeasible if qp else 0,
+                solve_ms=round(1e3 * float(np.median(qp.solve_times)), 3) if qp and qp.solve_times else 0.0)
+
+
+def run_jobs(jobs, workers=6):
+    with mp.get_context("spawn").Pool(workers, initializer=init_worker) as pool:
+        return pool.map(episode, jobs, chunksize=1)
+
+
+def save_csv(path, rows):
+    git = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+    meta = dict(commit=git.stdout.strip() if git.returncode == 0 else "uncommitted",
+                mujoco=mujoco.__version__, onnxruntime=onnxruntime.__version__, osqp=osqp.__version__)
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]) + list(meta))
+        w.writeheader()
+        w.writerows({**r, **meta} for r in rows)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--methods", nargs="+", default=METHODS, choices=METHODS)
+    ap.add_argument("--seeds", type=int, nargs=2, default=[1, 20], help="first and last seed")
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--out", default=str(ROOT / "results" / "dev.csv"))
+    args = ap.parse_args()
+    seeds = range(args.seeds[0], args.seeds[1] + 1)
+    rows = run_jobs([(m, mass, mu, s, None) for m in args.methods for mass, mu in DEV_CELLS for s in seeds],
+                    args.workers)
+    save_csv(args.out, rows)
+    print("mass   mu  " + "  ".join(f"{m:>5}" for m in args.methods))
+    for mass, mu in DEV_CELLS:
+        n = [sum(r["success"] for r in rows if (r["method"], r["mass"], r["mu"]) == (m, mass, mu))
+             for m in args.methods]
+        print(f"{mass:<4} {mu:<5}" + "  ".join(f"{x:>2}/{len(seeds)}" for x in n))
