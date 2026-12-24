@@ -4,7 +4,7 @@ x = [f_L, f_R], each (inward, forward, up) in BoxCarry.hand_axes, in newtons.
 These are the forces ADDED on top of the frozen policy, not the total contact forces.
 """
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import osqp
@@ -26,6 +26,7 @@ class QPParams:
     w_f: float = 0.01     # size of the forces
     w_d: float = 0.1      # change from the previous step
     over_limit: float = 1.0  # [Nm] allowed past an arm torque limit that the policy already exceeds
+    slip_gain: float = 0.5   # method D: margin is multiplied by 1 + slip_gain * slip probability
 
 
 def desired_squeeze(mass, mu, p):
@@ -78,7 +79,7 @@ def solve_qp(P, q, A, l, u):
 class QPGrip:
     """Pass as grip to BoxCarry.run; make a new one for every episode.
 
-    estimate(env, k) -> (mass, mu). Method C returns the true values, method D will estimate them.
+    estimate(env, k, out) -> (mass, mu, slip probability). C returns the true values, D estimates them.
     """
 
     def __init__(self, estimate, params=QPParams()):
@@ -90,8 +91,9 @@ class QPGrip:
         d, limits = env.d, env.policy.torque_limits
         tau = (out.target_dof_pos - d.qpos[7:36]) * out.dof_kps - d.qvel[6:35] * out.dof_kds
         torque_map = np.hstack([env.force_to_torque(0), env.force_to_torque(1)])
-        mass, mu = self.estimate(env, k)
-        problem = build_qp(mass, mu, self.f, torque_map, tau[ARMS], limits[ARMS], self.p)
+        mass, mu, slip = self.estimate(env, k, out)
+        params = replace(self.p, margin=self.p.margin * (1 + self.p.slip_gain * slip))
+        problem = build_qp(mass, mu, self.f, torque_map, tau[ARMS], limits[ARMS], params)
         start = time.perf_counter()
         x = solve_qp(*problem)
         self.solve_times.append(time.perf_counter() - start)
@@ -104,4 +106,4 @@ class QPGrip:
 
 def true_values(mass, mu):
     """The estimate used by method C."""
-    return lambda env, k: (mass, mu)
+    return lambda env, k, out: (mass, mu, 0.0)

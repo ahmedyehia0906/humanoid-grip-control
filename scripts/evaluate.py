@@ -10,14 +10,17 @@ import mujoco
 import numpy as np
 import onnxruntime
 import osqp
+import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from estimator import learned_values  # noqa: E402
 from harness import ARMS, BoxCarry, constant_squeeze  # noqa: E402
 from qp_grip import QPGrip, QPParams, desired_squeeze, true_values  # noqa: E402
 
 # S is C without the QP: the same desired squeeze applied directly.
-METHODS = ["A", "B", "S", "C"]
+METHODS = ["A", "B", "S", "C", "D"]
+MODEL = ROOT / "models" / "estimator.pt"
 # (mass [kg], friction) used during development
 DEV_CELLS = [(1, 1.0), (3, 1.0), (3.5, 1.0), (4, 1.0), (4.5, 1.0), (5, 1.0),
              (3.5, .7), (2, .7), (3, .5), (2, .5), (2, .35)]
@@ -26,15 +29,19 @@ env = None
 
 def init_worker():
     global env
+    torch.set_num_threads(1)
     env = BoxCarry()
 
 
 def episode(job):
     """job = (method, mass, mu, seed, QPParams or None)."""
     method, mass, mu, seed, params = job
-    qp = QPGrip(true_values(mass, mu), params or QPParams()) if method == "C" else None
+    qp = None
+    if method in ("C", "D"):
+        estimate = true_values(mass, mu) if method == "C" else learned_values(MODEL, seed)
+        qp = QPGrip(estimate, params or QPParams())
     scheduled = constant_squeeze(desired_squeeze(mass, mu, QPParams()))
-    grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp}[method]
+    grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp, "D": qp}[method]
     squeeze, saturated = [], []
 
     def wrapped(e, k, out):
