@@ -17,10 +17,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from estimator import learned_values  # noqa: E402
 from harness import ARMS, BoxCarry, constant_squeeze  # noqa: E402
 from qp_grip import QPGrip, QPParams, desired_squeeze, true_values  # noqa: E402
+from residual_env import ResidualGrip  # noqa: E402
 
 # S is C without the QP: the same desired squeeze applied directly.
-METHODS = ["A", "B", "S", "C", "D"]
+METHODS = ["A", "B", "S", "C", "D", "E"]
 MODEL = ROOT / "models" / "estimator.pt"
+POLICY = ROOT / "models" / "residual_s1.pt"
 # (mass [kg], friction) used during development
 DEV_CELLS = [(1, 1.0), (3, 1.0), (3.5, 1.0), (4, 1.0), (4.5, 1.0), (5, 1.0),
              (3.5, .7), (2, .7), (3, .5), (2, .5), (2, .35)]
@@ -41,7 +43,8 @@ def episode(job):
         estimate = true_values(mass, mu) if method == "C" else learned_values(MODEL, seed)
         qp = QPGrip(estimate, params or QPParams())
     scheduled = constant_squeeze(desired_squeeze(mass, mu, QPParams()))
-    grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp, "D": qp}[method]
+    residual = ResidualGrip(POLICY, seed) if method == "E" else None
+    grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp, "D": qp, "E": residual}[method]
     squeeze, saturated = [], []
 
     def wrapped(e, k, out):
@@ -78,7 +81,7 @@ def save_csv(path, rows):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--methods", nargs="+", default=METHODS, choices=METHODS)
+    ap.add_argument("--methods", nargs="+", default=METHODS[:-1], choices=METHODS)
     ap.add_argument("--seeds", type=int, nargs=2, default=[1, 20], help="first and last seed")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", default=str(ROOT / "results" / "dev.csv"))
