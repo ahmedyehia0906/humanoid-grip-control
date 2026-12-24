@@ -27,10 +27,12 @@ POLICY = ROOT / "models" / "residual_s1.pt"
 DEV_CELLS = [(1, 1.0), (3, 1.0), (3.5, 1.0), (4, 1.0), (4.5, 1.0), (5, 1.0),
              (3.5, .7), (2, .7), (3, .5), (2, .5), (2, .35)]
 env = None
+policy = POLICY
 
 
-def init_worker():
-    global env
+def init_worker(policy_path):
+    global env, policy
+    policy = policy_path
     torch.set_num_threads(1)
     env = BoxCarry()
 
@@ -43,7 +45,7 @@ def episode(job):
         estimate = true_values(mass, mu) if method == "C" else learned_values(MODEL, seed)
         qp = QPGrip(estimate, params or QPParams())
     scheduled = constant_squeeze(desired_squeeze(mass, mu, QPParams()))
-    residual = ResidualGrip(POLICY, seed) if method == "E" else None
+    residual = ResidualGrip(policy, seed) if method == "E" else None
     grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp, "D": qp, "E": residual}[method]
     squeeze, saturated = [], []
 
@@ -64,8 +66,8 @@ def episode(job):
                 solve_ms=round(1e3 * float(np.median(qp.solve_times)), 3) if qp and qp.solve_times else 0.0)
 
 
-def run_jobs(jobs, workers=6):
-    with mp.get_context("spawn").Pool(workers, initializer=init_worker) as pool:
+def run_jobs(jobs, workers=6, policy_path=POLICY):
+    with mp.get_context("spawn").Pool(workers, initializer=init_worker, initargs=(policy_path,)) as pool:
         return pool.map(episode, jobs, chunksize=1)
 
 
@@ -85,10 +87,11 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, nargs=2, default=[1, 20], help="first and last seed")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", default=str(ROOT / "results" / "dev.csv"))
+    ap.add_argument("--policy", default=str(POLICY), help="residual policy used by method E")
     args = ap.parse_args()
     seeds = range(args.seeds[0], args.seeds[1] + 1)
     rows = run_jobs([(m, mass, mu, s, None) for m in args.methods for mass, mu in DEV_CELLS for s in seeds],
-                    args.workers)
+                    args.workers, args.policy)
     save_csv(args.out, rows)
     print("mass   mu  " + "  ".join(f"{m:>5}" for m in args.methods))
     for mass, mu in DEV_CELLS:
