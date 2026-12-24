@@ -1,0 +1,122 @@
+"""Frozen HAIC box-carry policy in MuJoCo, with optional added hand forces."""
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+import onnxruntime as ort
+
+ROOT = Path(__file__).resolve().parents[1] / "third_party" / "HOIC-baseline"
+sys.path.insert(0, str(ROOT))
+import utils.intermimic as im  # noqa: E402
+from utils.sim import get_obs_from_mujoco  # noqa: E402
+
+_Session = ort.InferenceSession
+
+
+def _one_thread_session(path):
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = opts.inter_op_num_threads = 1
+    return _Session(path, opts, providers=["CPUExecutionProvider"])
+
+
+im.onnxruntime.InferenceSession = _one_thread_session
+
+STAND = np.array([-.2, .15, 0, .4, -.2, 0, -.2, -.15, 0, .4, -.2, 0, 0, 0, 0,
+                  0, .2, 0, 1, 0, 0, 0, 0, -.2, 0, 1, 0, 0, 0])
+ARMS = np.arange(15, 29)  # both arms, 7 joints each
+SUBSTEPS = 10             # 500 Hz physics and PD, 50 Hz policy and grip controller
+
+
+class BoxCarry:
+    def __init__(self, force_point="wrist"):
+        """force_point: where J^T f acts, the wrist link origin ("wrist") or the hand centre ("palm")."""
+        p = ROOT / "controller"
+        self.policy = im.InterMimicRod(p / "policy/haic/box_plane/policy-hbrlhotq-final.onnx",
+                                       p / "motion/mirobotA/box_1")
+        self.m = mujoco.MjModel.from_xml_path(str(ROOT / "assets/robots/g1/g1_29dof_rev_1_0_box.xml"))
+        self.m.opt.timestep = 0.002
+        self.d = mujoco.MjData(self.m)
+        body = lambda n: mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, n)
+        geom = lambda n: mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, n)
+        self.box, self.pelvis = body("box"), body("pelvis")
+        self.hands = [body("left_wrist_yaw_link"), body("right_wrist_yaw_link")]
+        self.box_geom, hand_geom = geom("box"), geom("left_hand_collision")
+        self.palms = [hand_geom, geom("right_hand_collision")]
+        self.force_point = force_point
+        self.m.geom_condim[self.box_geom] = self.m.geom_condim[hand_geom]
+        self.mass0 = self.m.body_mass[self.box]
+        self.inertia0 = self.m.body_inertia[self.box].copy()
+        self.box_q = self.m.jnt_qposadr[self.m.body_jntadr[self.box]]
+        ref = self.policy.refmotion
+        self.steps = ref.motion_steps - 1
+        z = ref.body_pos_w[:, ref.body_names.index("mybox"), 2]  # reference box height
+        up = np.where(z > z[0] + .02)[0]
+        self.grip_window = (up[0] - 15, up[-1] + 3)  # known from the motion, no contact sensor
+        self.J = np.zeros((3, self.m.nv))
+
+    def reset(self, mass, mu, seed):
+        m, d, rng = self.m, self.d, np.random.default_rng(seed)
+        m.body_mass[self.box] = mass
+        m.body_inertia[self.box] = self.inertia0 * mass / self.mass0
+        m.geom_priority[self.box_geom] = 1  # the box friction decides every box contact
+        m.geom_friction[self.box_geom] = [mu, .1 * mu, .1 * mu]
+        mujoco.mj_setConst(m, d)
+        mujoco.mj_resetData(m, d)
+        d.qpos[:7] = [0, 0, .8, 1, 0, 0, 0]
+        d.qpos[7:36] = STAND + rng.uniform(-.02, .02, 29)
+        d.qpos[self.box_q:self.box_q + 2] += rng.uniform(-.02, .02, 2)
+        self.policy.reset_history()
+        self.policy.refmotion.t = 0  # reset_history() does not reset the reference clock
+        mujoco.mj_forward(m, d)
+
+    def hand_axes(self, a):
+        """Columns: inward (towards the other hand), forward, up."""
+        n = self.d.xpos[self.hands[1 - a]] - self.d.xpos[self.hands[a]]
+        n[2] = 0
+        n /= np.linalg.norm(n) + 1e-9
+        up = np.array([0., 0., 1.])
+        forward = np.cross(up, n) * (1 if a == 0 else -1)  # "inward" is mirrored between the hands
+        return np.stack([n, forward, up], 1)
+
+    def force_to_torque(self, a):
+        """(14, 3) matrix that turns a force in hand_axes(a) into arm joint torques: J^T R."""
+        if self.force_point == "palm":
+            mujoco.mj_jac(self.m, self.d, self.J, None, self.d.geom_xpos[self.palms[a]], self.hands[a])
+        else:
+            mujoco.mj_jacBody(self.m, self.d, self.J, None, self.hands[a])
+        return self.J[:, 6 + ARMS].T @ self.hand_axes(a)
+
+    def run(self, mass=1., mu=1., seed=1, grip=None, on_step=None):
+        """grip(env, k, out) -> (2, 3) forces [N] on the box per hand, in hand_axes; called at 50 Hz."""
+        self.reset(mass, mu, seed)
+        d, c, box_z, fell = self.d, self.policy, [], False
+        x0 = d.xpos[self.box][0]
+        for k in range(self.steps):
+            out = c.step(get_obs_from_mujoco(d, 29))
+            active = self.grip_window[0] <= k <= self.grip_window[1]
+            f = np.asarray(grip(self, k, out)) if grip is not None and active else None
+            for _ in range(SUBSTEPS):
+                tau = (out.target_dof_pos - d.qpos[7:36]) * out.dof_kps - d.qvel[6:35] * out.dof_kds
+                if f is not None:
+                    for a in (0, 1):
+                        tau[ARMS] += self.force_to_torque(a) @ f[a]
+                d.ctrl[:29] = np.clip(tau, -c.torque_limits, c.torque_limits)
+                mujoco.mj_step(self.m, d)
+            box_z.append(d.xpos[self.box][2])
+            if on_step:
+                on_step(self, k)
+            # Tilt alone is not a fall: the robot bends past 60 degrees to put a heavy box down and stands up again.
+            if d.xpos[self.pelvis][2] < .3:
+                fell = True
+                break
+        standing = d.xpos[self.pelvis][2] > .6 and d.xmat[self.pelvis].reshape(3, 3)[2, 2] > .9
+        fell = fell or not standing
+        carried = len(box_z) > 270 and min(box_z[150:270]) > .35
+        moved = d.xpos[self.box][0] - x0 > 1.
+        return dict(success=bool(not fell and carried and moved), fell=fell, steps=len(box_z))
+
+
+def constant_squeeze(newtons):
+    f = np.array([[newtons, 0, 0], [newtons, 0, 0]], float)
+    return lambda env, k, out: f
