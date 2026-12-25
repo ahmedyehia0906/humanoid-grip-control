@@ -59,7 +59,11 @@ def episode(job):
             saturated.append(np.any(np.abs(e.d.ctrl[ARMS]) >= .99 * e.policy.torque_limits[ARMS]))
 
     result = env.run(mass, mu, seed, grip=grip and wrapped, on_step=on_step)
-    return dict(method=method, mass=mass, mu=mu, seed=seed, **result,
+    # dropped: the box left the floor by 10 cm but was not held above 0.35 m through the carry (steps 150-270)
+    z = env.box_z
+    carried = len(z) > 270 and min(z[150:270]) > .35
+    dropped = max(z[:270]) > z[0] + .1 and not carried
+    return dict(method=method, mass=mass, mu=mu, seed=seed, **result, dropped=bool(dropped),
                 squeeze_n=round(float(np.mean(squeeze)), 2) if squeeze else 0.0,
                 saturated=round(float(np.mean(saturated)), 3) if saturated else 0.0,
                 infeasible=qp.infeasible if qp else 0,
@@ -74,7 +78,7 @@ def run_jobs(jobs, workers=6, policy_path=POLICY):
 def save_csv(path, rows):
     git = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
     meta = dict(commit=git.stdout.strip() if git.returncode == 0 else "uncommitted",
-                mujoco=mujoco.__version__, onnxruntime=onnxruntime.__version__, osqp=osqp.__version__)
+                numpy=np.__version__, torch=torch.__version__, mujoco=mujoco.__version__, onnxruntime=onnxruntime.__version__, osqp=osqp.__version__)
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]) + list(meta))
         w.writeheader()
