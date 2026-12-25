@@ -29,7 +29,9 @@ flowchart LR
 
 At each control step the QP (OSQP, about 3 ms) solves
 
-$$\min_{f}\; w_s\Big(\sum_h u_h-\alpha mg\Big)^2+w_n\sum_h (n_h-n^*)^2+w_f\lVert f\rVert^2+w_d\lVert f-f_{prev}\rVert^2$$
+```math
+\min_{f}\; w_s\Big(\sum_h u_h-\alpha mg\Big)^2+w_n\sum_h (n_h-n^*)^2+w_f\lVert f\rVert^2+w_d\lVert f-f_{prev}\rVert^2
+```
 
 subject to, for each hand `h`, `5 ≤ n_h ≤ 60` N and `|forward_h|, |u_h| ≤ (mu/√2) n_h` (a linear friction cone), and for each arm joint `|tau_policy + J^T f| ≤ tau_max`. The wanted squeeze is `n* = 1.75 (1 + 0.5 p_slip) m g / (2 mu)`, clipped to the same limits. Development runs chose `alpha = 0` (no lift bias). Where the policy alone already exceeds a torque limit, the force may add up to 1 Nm more.
 
