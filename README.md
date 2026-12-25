@@ -74,7 +74,7 @@ A box drop means the box rose at least 10 cm but was not held through the carry.
 - Friction can probably be estimated this well only because simulated contact is clean.
 - The added forces use the simulator's exact Jacobian and apply torques ideally.
 - The timing of the grip phase is taken from the reference motion.
-- The only randomness between seeds is a small change of start pose and box position, plus sensor noise.
+- The only randomness between seeds is a small change of start pose and box position, plus sensor noise. That noise is added only to the inputs of the estimator and of E; the base policy and the QP read joint states exactly.
 - The 30 N of method B was never tuned, while the QP's margin was (on development seeds, with C, and then reused for D).
 - The fall rule was changed during development: tilt alone no longer counts, because the robot bends far over to set down a heavy box.
 
