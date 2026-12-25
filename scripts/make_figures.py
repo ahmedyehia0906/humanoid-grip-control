@@ -1,4 +1,5 @@
-"""Slip plot: the same 3.5 kg box and start, without (A) and with (B) a constant 30 N squeeze."""
+"""Slip plot (and its numbers, results/slip.csv): the same 3.5 kg box and start, without (A) and with (B) a constant 30 N squeeze."""
+import csv
 import sys
 from pathlib import Path
 
@@ -31,13 +32,19 @@ if __name__ == "__main__":
     ref_z = ref.body_pos_w[:, ref.body_names.index("mybox"), 2]
     runs = {"A: frozen policy (fails)": None, "B: + 30 N squeeze (succeeds)": constant_squeeze(30)}
     fig, ax = plt.subplots(5, 2, figsize=(10, 11), sharex=True, sharey="row")
+    numbers = []
     for col, (title, grip) in enumerate(runs.items()):
         rec = Recorder(env)
         result = env.run(MASS, MU, SEED, grip=grip, on_step=rec)
         a = rec.arrays()
         t = a["step"] * DT
         onset = slip_onset(a)
-        print(title, result, "slip onset [s]:", onset)
+        numbers.append(dict(method=title[0], mass=MASS, mu=MU, seed=SEED, success=result["success"],
+                            slip_onset_s=None if onset is None else round(float(onset), 2),
+                            max_box_height_m=round(float(a["box_z"].max()), 3),
+                            reference_height_m=round(float(ref_z.max()), 3),
+                            end_time_s=round(result["steps"] * DT, 2)))
+        print(numbers[-1])
         touching = a["normal"][:, :2] > 1
         ratio = np.where(touching, a["tangential"][:, :2] / (MU * a["normal"][:, :2] + 1e-9), np.nan)
         speed = np.where(touching, a["slip_speed"][:, :2], np.nan)
@@ -61,3 +68,7 @@ if __name__ == "__main__":
     fig.suptitle(f"{MASS} kg box, friction {MU}, seed {SEED} (forces from the simulator, summed per arm)")
     fig.tight_layout()
     fig.savefig(ROOT / "media" / "slip.png", dpi=130)
+    with open(ROOT / "results" / "slip.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(numbers[0]))
+        w.writeheader()
+        w.writerows(numbers)
