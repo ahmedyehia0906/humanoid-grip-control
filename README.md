@@ -53,7 +53,7 @@ The **estimator** is a small GRU that reads 0.5 s of joint positions, velocities
 | B | 36.3% (33.8–38.8) | 878 | 272 | 30 N | 48% |
 | C | 44.1% (41.6–46.8) | 762 | 346 | 40 N | 56% |
 | D | **46.3%** (43.7–48.9) | 747 | 334 | 34 N | 47% |
-| D without slip signal | 43.9% (41.3–46.5) | 776 | 359 | 33 N | 47% |
+| D without slip signal | 43.9% (41.3–46.5) | 776 | 359 | 33 N | 46% |
 | E, mean of 3 seeds | 48.3% (47.1, 50.1, 47.6) | 711 | 282 | 22 N | 53% |
 
 A box drop means the box rose at least 10 cm but was not held through the carry. Saturation is the share of control steps in the grip phase with any arm joint at its limit. Raw data: [test.csv](results/test.csv), [summary](results/test_summary.csv).
