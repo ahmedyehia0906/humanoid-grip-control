@@ -1,4 +1,4 @@
-"""Pick the best setting of every method from results/tune.csv, compare them pair by pair and plot the tuning curves.
+"""Pick the best setting of every method from the tuning files, compare them pair by pair and plot the tuning curves.
 
 The winners are scored on the seeds that chose them, so these numbers are a little optimistic.
 """
@@ -15,9 +15,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from make_results import summary  # noqa: E402
 from paired import compare  # noqa: E402
 
+# The -total methods needed larger margins, so they were tried at more settings than the others.
+FILES = ["tune.csv", "tune_total.csv", "tune_total_wide.csv"]
 # (first, second, what the pair isolates)
 PAIRS = [("D", "B", "main comparison"), ("S-est", "B", "knowing the load"), ("D", "S-est", "the QP, estimated load"),
-         ("D", "D-noslip", "the slip signal"), ("C", "S", "the QP, true load"), ("D", "C", "estimated against true load")]
+         ("D", "D-noslip", "the slip signal"), ("C", "S", "the QP, true load"), ("D", "C", "estimated against true load"),
+         ("D-total", "D", "counting the policy's own squeeze"), ("C-total", "C", "the same, true values")]
 
 
 def write(path, rows):
@@ -29,8 +32,9 @@ def write(path, rows):
 
 if __name__ == "__main__":
     groups = {}
-    for r in csv.DictReader(open(ROOT / "results" / "tune.csv")):
-        groups.setdefault((r["method"], r["setting"]), []).append(r)
+    for name in FILES:
+        for r in csv.DictReader(open(ROOT / "results" / name)):
+            groups.setdefault((r["method"], r["setting"]), []).append(r)
     table = [dict(method=m, setting=s, best=False, **summary(g)) for (m, s), g in groups.items()]
     best = {}
     for t in table:

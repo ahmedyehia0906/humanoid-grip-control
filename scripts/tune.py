@@ -2,6 +2,7 @@
 
 All 28 cells of the test grid, seeds 901-920. tune_report.py picks the winners. The -total methods came later, in their own file:
 python scripts/tune.py --methods C-total D-total --out results/tune_total.csv
+python scripts/tune.py --methods D-total C-total --margins 3 4 5 6 --out results/tune_total_wide.csv
 """
 import argparse
 import time

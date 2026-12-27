@@ -8,11 +8,13 @@ from qp_grip import QPParams
 MASSES, FRICTIONS, SEEDS = [1, 2, 3, 4], [.5, .7, 1.0], range(901, 921)
 QP = lambda margin: replace(QPParams(), margin=margin)
 # name -> (method in evaluate.py, setting chosen on the box task)
-METHODS = {"A": ("A", None), "B-tuned": ("B", 40), "C": ("C", QP(1.5)), "D": ("D", QP(1.75))}
+METHODS = {"A": ("A", None), "B-tuned": ("B", 40), "C": ("C", QP(1.5)), "D": ("D", QP(1.75)),
+           "C-total": ("C-total", QP(5)), "D-total": ("D-total", QP(5)),
+           "D-total-1": ("D-total", QP(1))}  # the winner on the margins 1 to 2 that the other methods used
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--methods", nargs="+", default=list(METHODS), choices=list(METHODS))
+    ap.add_argument("--methods", nargs="+", default=["A", "B-tuned", "C", "D"], choices=list(METHODS))
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--out", default="dev_cart.csv")
     args = ap.parse_args()
