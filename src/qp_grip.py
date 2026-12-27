@@ -34,6 +34,20 @@ def desired_squeeze(mass, mu, p):
     return float(np.clip(p.margin * mass * G / (2 * mu), p.n_min, p.n_max))
 
 
+def raise_margin(p, slip):
+    """The settings p with the margin raised by the estimated slip probability."""
+    return replace(p, margin=p.margin * (1 + p.slip_gain * slip))
+
+
+def scheduled_squeeze(estimate, p):
+    """The QP's desired squeeze applied directly: no torque limits, no smoothing. Pass as grip to BoxCarry.run."""
+    def grip(env, k, out):
+        mass, mu, slip = estimate(env, k, out)
+        n = desired_squeeze(mass, mu, raise_margin(p, slip))
+        return np.array([[n, 0, 0], [n, 0, 0]])
+    return grip
+
+
 def build_qp(mass, mu, f_prev, torque_map, tau_policy, tau_max, p):
     """Return P, q, A, l, u for min 1/2 x'Px + q'x subject to l <= Ax <= u.
 
@@ -92,8 +106,7 @@ class QPGrip:
         tau = (out.target_dof_pos - d.qpos[7:36]) * out.dof_kps - d.qvel[6:35] * out.dof_kds
         torque_map = np.hstack([env.force_to_torque(0), env.force_to_torque(1)])
         mass, mu, slip = self.estimate(env, k, out)
-        params = replace(self.p, margin=self.p.margin * (1 + self.p.slip_gain * slip))
-        problem = build_qp(mass, mu, self.f, torque_map, tau[ARMS], limits[ARMS], params)
+        problem = build_qp(mass, mu, self.f, torque_map, tau[ARMS], limits[ARMS], raise_margin(self.p, slip))
         start = time.perf_counter()
         x = solve_qp(*problem)
         self.solve_times.append(time.perf_counter() - start)

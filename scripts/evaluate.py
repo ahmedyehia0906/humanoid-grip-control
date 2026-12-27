@@ -16,11 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from estimator import learned_values  # noqa: E402
 from harness import ARMS, BoxCarry, constant_squeeze  # noqa: E402
-from qp_grip import QPGrip, QPParams, desired_squeeze, true_values  # noqa: E402
+from qp_grip import QPGrip, QPParams, scheduled_squeeze, true_values  # noqa: E402
 from residual_env import ResidualGrip  # noqa: E402
 
-# S is C without the QP: the same desired squeeze applied directly.
-METHODS = ["A", "B", "S", "C", "D", "E"]
+# S and S-est are C and D without the QP: the same desired squeeze applied directly.
+METHODS = ["A", "B", "S", "S-est", "C", "D", "E"]
 MODEL = ROOT / "models" / "estimator.pt"
 POLICY = ROOT / "models" / "residual_s1.pt"
 # (mass [kg], friction) used during development
@@ -38,15 +38,19 @@ def init_worker(policy_path):
 
 
 def episode(job):
-    """job = (method, mass, mu, seed, QPParams or None)."""
-    method, mass, mu, seed, params = job
-    qp = None
-    if method in ("C", "D"):
-        estimate = true_values(mass, mu) if method == "C" else learned_values(MODEL, seed)
-        qp = QPGrip(estimate, params or QPParams())
-    scheduled = constant_squeeze(desired_squeeze(mass, mu, QPParams()))
-    residual = ResidualGrip(policy, seed) if method == "E" else None
-    grip = {"A": None, "B": constant_squeeze(30), "S": scheduled, "C": qp, "D": qp, "E": residual}[method]
+    """job = (method, mass, mu, seed, setting). setting: newtons for B, QPParams for S, S-est, C and D, or None."""
+    method, mass, mu, seed, setting = job
+    grip = qp = None
+    if method == "B":
+        grip = constant_squeeze(setting or 30)
+    elif method == "E":
+        grip = ResidualGrip(policy, seed)
+    elif method != "A":
+        estimate = true_values(mass, mu) if method in ("S", "C") else learned_values(MODEL, seed)
+        if method in ("C", "D"):
+            grip = qp = QPGrip(estimate, setting or QPParams())
+        else:
+            grip = scheduled_squeeze(estimate, setting or QPParams())
     squeeze, saturated = [], []
 
     def wrapped(e, k, out):
