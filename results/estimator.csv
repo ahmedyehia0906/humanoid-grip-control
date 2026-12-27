@@ -1,0 +1,45 @@
+split,quantity,phase,estimator,predict_average
+test,mass mean abs error,before lift,0.3862099033711334,1.443524933085148
+test,mass mean abs error,first 0.5 s of lift,0.2886812732417344,1.443524933085148
+test,mass mean abs error,after,0.1739337718690546,1.180040437842982
+test,mass mean abs error,all,0.21311768983838655,1.2482687256946645
+test,mu mean abs error,before lift,0.03492937303530782,0.22740625764525965
+test,mu mean abs error,first 0.5 s of lift,0.03373782897698052,0.22740625764525968
+test,mu mean abs error,after,0.055696566423001234,0.17681004419792284
+test,mu mean abs error,all,0.05012614119227624,0.18991173738149056
+test,squeeze_left mean abs error,before lift,7.518372878379063,24.574703337516752
+test,squeeze_left mean abs error,first 0.5 s of lift,6.189970540475748,30.288935797457217
+test,squeeze_left mean abs error,after,4.609254237334567,25.202499550035267
+test,squeeze_left mean abs error,all,5.147568828567708,25.96473311076398
+test,squeeze_right mean abs error,before lift,7.860502352497354,25.423213476705044
+test,squeeze_right mean abs error,first 0.5 s of lift,6.093191098852141,30.55204236082469
+test,squeeze_right mean abs error,after,5.124407330657638,25.325193146096982
+test,squeeze_right mean abs error,all,5.546884526333085,26.180631594305183
+test,mass mean abs error,hand and floor friction within 0.1,0.1858665822705699,1.163831671616708
+test,mass mean abs error,more than 0.3 apart,0.2374787762085161,1.2999790414827095
+test,slip precision,all,0.8482197856350868,0.1516579731743666
+test,slip recall,all,0.8457191991155878,0.1516579731743666
+test,share of first slips warned,all,0.8754716981132076,
+test,median warning time of warned slips [s],all,0.18,
+unseen,mass mean abs error,before lift,0.4487236704576465,1.4906118270883546
+unseen,mass mean abs error,first 0.5 s of lift,0.38492431580169845,1.4906118270883548
+unseen,mass mean abs error,after,0.24092364580761846,1.2644364935660688
+unseen,mass mean abs error,all,0.2962752642376139,1.3389884593359196
+unseen,mu mean abs error,before lift,0.026574358920256093,0.24476546180877787
+unseen,mu mean abs error,first 0.5 s of lift,0.03288946752147046,0.2447654618087779
+unseen,mu mean abs error,after,0.06600622963309707,0.21651683129405552
+unseen,mu mean abs error,all,0.05430967950865526,0.2258281514207095
+unseen,squeeze_left mean abs error,before lift,7.934845519610674,22.300578116359063
+unseen,squeeze_left mean abs error,first 0.5 s of lift,6.96132202251432,31.196876293603246
+unseen,squeeze_left mean abs error,after,6.061792884489411,25.506602118436028
+unseen,squeeze_left mean abs error,all,6.478630777245758,26.282581659835614
+unseen,squeeze_right mean abs error,before lift,8.580570133956755,22.81303369245579
+unseen,squeeze_right mean abs error,first 0.5 s of lift,6.794887296469683,31.97639172078555
+unseen,squeeze_right mean abs error,after,6.603888123566661,26.2100508398339
+unseen,squeeze_right mean abs error,all,6.887569261413058,26.9780928826791
+unseen,mass mean abs error,hand and floor friction within 0.1,0.2705200221306392,1.3008193512377886
+unseen,mass mean abs error,more than 0.3 apart,0.3133244026043037,1.3594588265901422
+unseen,slip precision,all,0.8602126113029257,0.22379886481733152
+unseen,slip recall,all,0.8454634756206465,0.22379886481733152
+unseen,share of first slips warned,all,0.8796680497925311,
+unseen,median warning time of warned slips [s],all,0.16,
