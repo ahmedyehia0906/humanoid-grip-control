@@ -8,7 +8,7 @@ Research question: how much payload and friction robustness can be recovered fro
 
 ## Why the frozen policy fails
 
-With a 3.5 kg box the hands start sliding on the box 2.32 s into the episode. The box only reaches 0.37 m (the reference motion goes to 0.82 m) and the robot falls at 5.1 s. With 30 N of added squeeze per hand, the same start succeeds ([numbers](results/slip.csv)).
+With a 3.5 kg box the hands start sliding on the box 2.32 s into the episode. The box only reaches 0.37 m (the reference motion goes to 0.82 m) and the robot falls at 5.1 s. With 30 N of added squeeze per hand, the same start succeeds ([numbers](results/v1/slip.csv)).
 
 ![Contact forces and sliding speed, frozen policy against a 30 N squeeze](media/slip.png)
 
@@ -35,7 +35,7 @@ At each control step the QP (OSQP, about 3 ms) solves
 
 subject to, for each hand `h`, `5 ≤ n_h ≤ 60` N and `|forward_h|, |u_h| ≤ (mu/√2) n_h` (a linear friction cone), and for each arm joint `|tau_policy + J^T f| ≤ tau_max`. The wanted squeeze is `n* = 1.75 (1 + 0.5 p_slip) m g / (2 mu)`, clipped to the same limits. Development runs chose `alpha = 0` (no lift bias). Where the policy alone already exceeds a torque limit, the force may add up to 1 Nm more.
 
-The **estimator** is a small GRU that reads 0.5 s of joint positions, velocities, commanded torques, targets, IMU and motion phase, with added sensor noise. On held-out episodes it is off by 0.20 kg in mass (predicting the average: 1.23 kg) and 0.05 in friction (0.19), and its slip warning has 85% precision and 84% recall ([details](results/estimator.csv)).
+The **estimator** is a small GRU that reads 0.5 s of joint positions, velocities, commanded torques, targets, IMU and motion phase, with added sensor noise. On held-out episodes it is off by 0.20 kg in mass (predicting the average: 1.23 kg) and 0.05 in friction (0.19), and its slip warning has 85% precision and 84% recall ([details](results/v1/estimator.csv)).
 
 | | Method | Knows mass and friction |
 |---|---|---|
@@ -58,7 +58,7 @@ The **estimator** is a small GRU that reads 0.5 s of joint positions, velocities
 | D without slip signal | 43.9% (41.3–46.5) | 776 | 359 | 33 N | 46% |
 | E, mean of 3 seeds | 48.3% (47.1, 50.1, 47.6) | 711 | 282 | 22 N | 53% |
 
-A box drop means the box rose at least 10 cm but was not held through the carry. Saturation is the share of control steps in the grip phase with any arm joint at its limit. Raw data: [test.csv](results/test.csv), [summary](results/test_summary.csv).
+A box drop means the box rose at least 10 cm but was not held through the carry. Saturation is the share of control steps in the grip phase with any arm joint at its limit. Raw data: [test.csv](results/v1/test.csv), [summary](results/v1/test_summary.csv).
 
 ![Success against box mass for each friction](media/results.png)
 

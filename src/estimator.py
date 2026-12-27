@@ -1,4 +1,4 @@
-"""Small GRU that estimates box mass, friction and imminent slip from the last 0.5 s of robot signals."""
+"""Small GRU that estimates box mass, hand friction, the squeeze of each hand and imminent slip from the last 0.5 s of robot signals."""
 from collections import deque
 
 import numpy as np
@@ -21,18 +21,18 @@ class Estimator(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
         self.gru = nn.GRU(FRAME, hidden, batch_first=True)
-        self.head = nn.Linear(hidden, 3)  # mass, friction (both normalised), slip logit
-        for name, size in (("in_mean", FRAME), ("in_std", FRAME), ("out_mean", 2), ("out_std", 2)):
+        self.head = nn.Linear(hidden, 5)  # mass, friction, squeeze left and right (all normalised), slip logit
+        for name, size in (("in_mean", FRAME), ("in_std", FRAME), ("out_mean", 4), ("out_std", 4)):
             self.register_buffer(name, torch.zeros(size) if name.endswith("mean") else torch.ones(size))
 
     def forward(self, noisy_frames):
-        """(batch, HISTORY, FRAME) -> normalised mass and friction (batch, 2), slip logit (batch,)."""
+        """(batch, HISTORY, FRAME) -> normalised mass, friction and squeezes (batch, 4), slip logit (batch,)."""
         x = (to_inputs(noisy_frames) - self.in_mean) / self.in_std
         y = self.head(self.gru(x)[1][-1])
-        return y[:, :2], y[:, 2]
+        return y[:, :4], y[:, 4]
 
     def predict(self, noisy_frames):
-        """Returns mass [kg], friction and slip probability."""
+        """Returns mass [kg], friction, squeeze left and right [N] in one tensor, and the slip probability."""
         y, slip = self(noisy_frames)
         return y * self.out_std + self.out_mean, torch.sigmoid(slip)
 
@@ -49,12 +49,14 @@ class OnlineEstimator:
 
     @torch.no_grad()
     def __call__(self, env, k, out):
+        """Returns mass, friction, slip probability and the squeeze of both hands."""
         x = frame(env, k, out) + NOISE * self.rng.standard_normal(FRAME).astype(np.float32)
         while len(self.history) < HISTORY - 1:  # at the start, repeat the first frame
             self.history.append(x)
         self.history.append(x)
         values, slip = self.net.predict(torch.from_numpy(np.stack(self.history))[None])
-        return float(values[0, 0]), float(values[0, 1]), float(slip[0])
+        mass, mu, left, right = values[0].tolist()
+        return mass, mu, float(slip[0]), np.array([left, right])
 
 
 def learned_values(path, seed):
@@ -62,7 +64,7 @@ def learned_values(path, seed):
     online = OnlineEstimator(path, seed)
 
     def estimate(env, k, out):
-        mass, mu, slip = online(env, k, out)
+        mass, mu, slip, _ = online(env, k, out)
         return float(np.clip(mass, .5, 6)), float(np.clip(mu, .3, 1.2)), slip
 
     return estimate

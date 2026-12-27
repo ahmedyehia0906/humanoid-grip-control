@@ -25,6 +25,7 @@ im.onnxruntime.InferenceSession = _one_thread_session
 STAND = np.array([-.2, .15, 0, .4, -.2, 0, -.2, -.15, 0, .4, -.2, 0, 0, 0, 0,
                   0, .2, 0, 1, 0, 0, 0, 0, -.2, 0, 1, 0, 0, 0])
 ARMS = np.arange(15, 29)  # both arms, 7 joints each
+FLOOR_MU = (.4, 1.2)      # range of the friction between box and floor
 SUBSTEPS = 10             # 500 Hz physics and PD, 50 Hz policy and grip controller
 
 
@@ -34,7 +35,11 @@ class BoxCarry:
         p = ROOT / "controller"
         self.policy = im.InterMimicRod(p / "policy/haic/box_plane/policy-hbrlhotq-final.onnx",
                                        p / "motion/mirobotA/box_1")
-        self.m = mujoco.MjModel.from_xml_path(str(ROOT / "assets/robots/g1/g1_29dof_rev_1_0_box.xml"))
+        # An explicit contact pair gives the box and the floor their own friction, apart from box and hands.
+        spec = mujoco.MjSpec.from_file(str(ROOT / "assets/robots/g1/g1_29dof_rev_1_0_box.xml"))
+        pair = spec.add_pair(name="box_floor", geomname1="floor", geomname2="box")
+        pair.condim = int(spec.geom("left_hand_collision").condim)
+        self.m = spec.compile()
         self.m.opt.timestep = 0.002
         self.d = mujoco.MjData(self.m)
         body = lambda n: mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, n)
@@ -45,6 +50,7 @@ class BoxCarry:
         self.palms = [hand_geom, geom("right_hand_collision")]
         self.force_point = force_point
         self.m.geom_condim[self.box_geom] = self.m.geom_condim[hand_geom]
+        self.floor_pair = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_PAIR, "box_floor")
         self.mass0 = self.m.body_mass[self.box]
         self.inertia0 = self.m.body_inertia[self.box].copy()
         self.box_q = self.m.jnt_qposadr[self.m.body_jntadr[self.box]]
@@ -55,12 +61,18 @@ class BoxCarry:
         self.grip_window = (up[0] - 15, up[-1] + 3)  # known from the motion, no contact sensor
         self.J = np.zeros((3, self.m.nv))
 
-    def reset(self, mass, mu, seed):
+    def reset(self, mass, mu, seed, floor_mu=None):
+        """mu: friction between box and robot. floor_mu: box and floor, by default drawn from the seed alone,
+        so every method gets the same value on the same start."""
+        if floor_mu is None:
+            floor_mu = np.random.default_rng([seed, 1]).uniform(*FLOOR_MU)
+        self.floor_mu = float(floor_mu)
         m, d, rng = self.m, self.d, np.random.default_rng(seed)
         m.body_mass[self.box] = mass
         m.body_inertia[self.box] = self.inertia0 * mass / self.mass0
-        m.geom_priority[self.box_geom] = 1  # the box friction decides every box contact
+        m.geom_priority[self.box_geom] = 1  # the box friction decides every box contact but the floor's
         m.geom_friction[self.box_geom] = [mu, .1 * mu, .1 * mu]
+        m.pair_friction[self.floor_pair] = [floor_mu, floor_mu, .1 * floor_mu, .1 * floor_mu, .1 * floor_mu]
         mujoco.mj_setConst(m, d)
         mujoco.mj_resetData(m, d)
         d.qpos[:7] = [0, 0, .8, 1, 0, 0, 0]
@@ -87,9 +99,9 @@ class BoxCarry:
             mujoco.mj_jacBody(self.m, self.d, self.J, None, self.hands[a])
         return self.J[:, 6 + ARMS].T @ self.hand_axes(a)
 
-    def start(self, mass=1., mu=1., seed=1):
+    def start(self, mass=1., mu=1., seed=1, floor_mu=None):
         """Begin an episode. Then call observe() and advance() once per control step."""
-        self.reset(mass, mu, seed)
+        self.reset(mass, mu, seed, floor_mu)
         self.k, self.fell, self.box_z = 0, False, []
         self.x0 = self.d.xpos[self.box][0]
 
@@ -124,9 +136,9 @@ class BoxCarry:
         moved = d.xpos[self.box][0] - self.x0 > 1.
         return dict(success=bool(not fell and carried and moved), fell=bool(fell), steps=len(box_z))
 
-    def run(self, mass=1., mu=1., seed=1, grip=None, on_step=None):
+    def run(self, mass=1., mu=1., seed=1, grip=None, on_step=None, floor_mu=None):
         """grip(env, k, out) -> (2, 3) forces [N] on the box per hand, in hand_axes; called at 50 Hz."""
-        self.start(mass, mu, seed)
+        self.start(mass, mu, seed, floor_mu)
         while self.k < self.steps and not self.fell:
             out = self.observe()
             active = self.grip_window[0] <= self.k <= self.grip_window[1]

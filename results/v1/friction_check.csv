@@ -1,0 +1,5 @@
+hand_mu,floor_mu,matched,starts,true_mass,mu_estimate,mass_estimate,mass_abs_error,commit,numpy,torch,mujoco,onnxruntime,osqp
+0.4,0.4,True,8,2.0,0.391,1.892,0.19,8edcb05,2.4.6,2.7.0+cu126,4.2.0,1.29.0,1.1.3
+0.4,1.0,False,8,2.0,0.372,2.321,0.389,8edcb05,2.4.6,2.7.0+cu126,4.2.0,1.29.0,1.1.3
+1.0,0.4,False,8,2.0,0.982,1.562,0.438,8edcb05,2.4.6,2.7.0+cu126,4.2.0,1.29.0,1.1.3
+1.0,1.0,True,8,2.0,0.957,2.159,0.167,8edcb05,2.4.6,2.7.0+cu126,4.2.0,1.29.0,1.1.3

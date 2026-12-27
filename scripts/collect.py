@@ -1,4 +1,4 @@
-"""Roll out A, B and C with random box mass, friction, start and squeeze, and save signals with labels."""
+"""Roll out A, B and C with random box mass, hand and floor friction, start and squeeze, and save signals with labels."""
 import argparse
 import multiprocessing as mp
 import sys
@@ -11,7 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from diagnose import Recorder  # noqa: E402
-from harness import BoxCarry, constant_squeeze  # noqa: E402
+from harness import FLOOR_MU, BoxCarry, constant_squeeze  # noqa: E402
 from qp_grip import QPGrip, QPParams, true_values  # noqa: E402
 from signals import frame  # noqa: E402
 
@@ -25,7 +25,7 @@ def init_worker():
 
 def episode(i):
     rng = np.random.default_rng(i)
-    mass, mu = rng.uniform(.5, 6), rng.uniform(.3, 1.2)
+    mass, mu, floor_mu = rng.uniform(.5, 6), rng.uniform(.3, 1.2), rng.uniform(*FLOOR_MU)
     seed = 1 + i % 999  # development seeds only
     kind = i % 3
     if kind == 0:    # A: no added force
@@ -43,7 +43,7 @@ def episode(i):
         return grip(e, k, out)
 
     rec = Recorder(env)
-    env.run(mass, mu, seed, grip=record, on_step=rec)
+    env.run(mass, mu, seed, grip=record, on_step=rec, floor_mu=floor_mu)
     a = rec.arrays()
     steps = a["step"]
     first = env.grip_window[0]
@@ -65,7 +65,9 @@ def episode(i):
     soon = np.array([slip[k:k + 10].any() for k in window])  # slips within the next 0.2 s
     valid = window < lost_at             # after the box is gone there is nothing to estimate
     return dict(frames=np.array(frames), step=window, valid=valid, slip_soon=soon, slip_mask=valid & (window < lower),
-                slipping=slip[window], mass=mass, mu=mu, seed=seed, kind=kind)
+                slipping=slip[window],
+                squeeze=a["normal"][window - 1, :2],  # contact force of each arm when the frame was read
+                mass=mass, mu=mu, floor_mu=floor_mu, seed=seed, kind=kind)
 
 
 if __name__ == "__main__":
@@ -77,8 +79,8 @@ if __name__ == "__main__":
     start = time.time()
     with mp.get_context("spawn").Pool(args.workers, initializer=init_worker) as pool:
         eps = pool.map(episode, range(args.episodes), chunksize=4)
-    out = {k: np.concatenate([e[k] for e in eps]) for k in ("frames", "step", "valid", "slip_soon", "slip_mask", "slipping")}
-    out.update({k: np.array([e[k] for e in eps]) for k in ("mass", "mu", "seed", "kind")})
+    out = {k: np.concatenate([e[k] for e in eps]) for k in ("frames", "step", "valid", "slip_soon", "slip_mask", "slipping", "squeeze")}
+    out.update({k: np.array([e[k] for e in eps]) for k in ("mass", "mu", "floor_mu", "seed", "kind")})
     out["length"] = np.array([len(e["step"]) for e in eps])
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     np.savez(args.out, **out)

@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from estimator import HISTORY, Estimator, to_inputs  # noqa: E402
 from signals import NOISE  # noqa: E402
 
+TARGETS = ["mass", "mu", "squeeze_left", "squeeze_right"]
 HELD_OUT_MASS, HELD_OUT_MU = (3.75, 4.25), (.55, .65)  # never used for training
 
 
@@ -28,7 +29,8 @@ def load(path, device):
     split = np.where(held_out, "unseen", split)
     data = dict(frames=torch.from_numpy(z["frames"]).to(device), start=torch.from_numpy(start).to(device),
                 episode=episode, split=split[episode], step=z["step"], valid=z["valid"], slipping=z["slipping"],
-                slip_soon=z["slip_soon"], slip_mask=z["slip_mask"], mass=z["mass"][episode], mu=z["mu"][episode])
+                slip_soon=z["slip_soon"], slip_mask=z["slip_mask"], mass=z["mass"][episode], mu=z["mu"][episode], floor_mu=z["floor_mu"][episode],
+                squeeze_left=z["squeeze"][:, 0], squeeze_right=z["squeeze"][:, 1])
     return data
 
 
@@ -51,13 +53,19 @@ def report(net, data, split, noise, lift_start, prior):
     values, p = predict(net, data, torch.from_numpy(index).to(noise.device), noise)
     step = data["step"][index]
     rows = []
-    for column, name in enumerate(["mass", "mu"]):
+    for column, name in enumerate(TARGETS):
         truth = data[name][index]
         for phase, sel in [("before lift", step < lift_start), ("first 0.5 s of lift", (step >= lift_start) & (step < lift_start + 25)),
                            ("after", step >= lift_start + 25), ("all", step >= 0)]:
             rows.append(dict(split=split, quantity=f"{name} mean abs error", phase=phase,
                              estimator=np.abs(values[sel, column] - truth[sel]).mean(),
                              predict_average=np.abs(prior[column] - truth[sel]).mean()))
+    # The mass error must not depend on how far the floor friction is from the hand friction.
+    gap = np.abs(data["mu"] - data["floor_mu"])[index]
+    for phase, sel in [("hand and floor friction within 0.1", gap < .1), ("more than 0.3 apart", gap > .3)]:
+        rows.append(dict(split=split, quantity="mass mean abs error", phase=phase,
+                         estimator=np.abs(values[sel, 0] - data["mass"][index][sel]).mean(),
+                         predict_average=np.abs(prior[0] - data["mass"][index][sel]).mean()))
     m = data["slip_mask"][index]
     hit, truth = p[m] > .5, data["slip_soon"][index][m]
     share = truth.mean()
@@ -94,7 +102,7 @@ if __name__ == "__main__":
     noise = torch.from_numpy(NOISE).to(device)
     train = np.where((data["split"] == "train") & data["valid"])[0]
     val = torch.from_numpy(np.where((data["split"] == "val") & data["valid"])[0]).to(device)
-    targets = torch.from_numpy(np.stack([data["mass"], data["mu"]], 1)).float().to(device)
+    targets = torch.from_numpy(np.stack([data[name] for name in TARGETS], 1)).float().to(device)
     slip = torch.from_numpy(data["slip_soon"]).float().to(device)
     mask = torch.from_numpy(data["slip_mask"]).float().to(device)
 
@@ -107,7 +115,8 @@ if __name__ == "__main__":
 
     def loss_of(index):
         values, logit = net(batch_of(data, index, noise))
-        regression = F.mse_loss(values, (targets[index] - net.out_mean) / net.out_std)
+        error = values - (targets[index] - net.out_mean) / net.out_std
+        regression = error[:, :2].pow(2).mean() + error[:, 2:].pow(2).mean()
         bce = F.binary_cross_entropy_with_logits(logit, slip[index], weight=mask[index], reduction="sum")
         return regression + bce / mask[index].sum().clamp(min=1)
 

@@ -63,7 +63,7 @@ def episode(job):
     z = env.box_z
     carried = len(z) > 270 and min(z[150:270]) > .35
     dropped = max(z[:270]) > z[0] + .1 and not carried
-    return dict(method=method, mass=mass, mu=mu, seed=seed, **result, dropped=bool(dropped),
+    return dict(method=method, mass=mass, mu=mu, floor_mu=round(env.floor_mu, 3), seed=seed, **result, dropped=bool(dropped),
                 squeeze_n=round(float(np.mean(squeeze)), 2) if squeeze else 0.0,
                 saturated=round(float(np.mean(saturated)), 3) if saturated else 0.0,
                 infeasible=qp.infeasible if qp else 0,
