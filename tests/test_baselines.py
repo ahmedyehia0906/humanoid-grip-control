@@ -4,7 +4,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from harness import FLOOR_MU, BoxCarry  # noqa: E402
+from diagnose import Recorder  # noqa: E402
+from harness import FLOOR_MU, BoxCarry, constant_squeeze  # noqa: E402
 from paired import compare  # noqa: E402
 from qp_grip import QPParams, scheduled_squeeze, true_values  # noqa: E402
 
@@ -33,3 +34,16 @@ def test_paired_comparison():
     r = compare(a, b)
     assert (r["wins"], r["losses"], r["difference"]) == (10, 0, .25)
     assert np.isclose(r["p"], 2 * .5 ** 10)
+
+
+def test_squeeze_matches_the_label_of_the_estimator():
+    env = BoxCarry()
+    recorder, seen = Recorder(env), []
+
+    def on_step(e, k):
+        recorder(e, k)
+        seen.append(e.squeeze())
+
+    env.run(2, 1.0, 1, grip=constant_squeeze(30), on_step=on_step)
+    assert np.allclose(seen, recorder.arrays()["normal"][:, :2])
+    assert np.mean(seen[150:250]) > 40

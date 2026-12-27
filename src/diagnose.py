@@ -9,18 +9,7 @@ class Recorder:
     """Pass as on_step to BoxCarry.run. Contact forces are sampled once per 50 Hz control step."""
 
     def __init__(self, env):
-        m = env.m
-        name = lambda b: mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b)
-        self.side = {}   # robot body id -> 0 (left arm), 1 (right arm) or 2 (rest of the robot)
-        for b in range(1, m.nbody):
-            if m.body_rootid[b] != env.pelvis:
-                continue
-            a, side = b, 2
-            while a > 0:
-                if name(a).endswith("shoulder_pitch_link"):
-                    side = 0 if name(a).startswith("left") else 1
-                a = m.body_parentid[a]
-            self.side[b] = side
+        self.side = env.side
         self.rows, self.touching = [], set()
 
     def __call__(self, env, k):

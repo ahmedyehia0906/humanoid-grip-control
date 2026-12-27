@@ -68,6 +68,17 @@ class BoxCarry:
         self.put_down = int(z.argmax() + np.where(np.abs(z[z.argmax():] - z[-1]) < .02)[0][0])
         self.grip_window = (up[0] - 15, up[-1] + 3 if task == "box" else self.put_down)
         self.J = np.zeros((3, self.m.nv))
+        name = lambda b: mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_BODY, b)
+        self.side = {}   # robot body id -> 0 (left arm), 1 (right arm) or 2 (rest of the robot)
+        for b in range(1, self.m.nbody):
+            if self.m.body_rootid[b] != self.pelvis:
+                continue
+            a, side = b, 2
+            while a > 0:
+                if name(a).endswith("shoulder_pitch_link"):
+                    side = 0 if name(a).startswith("left") else 1
+                a = self.m.body_parentid[a]
+            self.side[b] = side
 
     def reset(self, mass, mu, seed, floor_mu=None):
         """mu: friction between box and robot. floor_mu: box and floor, by default drawn from the seed alone,
@@ -108,14 +119,18 @@ class BoxCarry:
         return self.J[:, 6 + ARMS].T @ self.hand_axes(a)
 
     def squeeze(self):
-        """True contact force [N] between the box and each hand along the contact normals (simulator only)."""
-        total, wrench = np.zeros(2), np.zeros(6)
-        for i, c in enumerate(self.d.contact):
-            for a in (0, 1):
-                if {c.geom1, c.geom2} == {self.box_geom, self.palms[a]}:
+        """True contact force [N] between the box and each arm along the contact normals (simulator only).
+
+        The whole arm counts: the added force acts at the wrist and reaches the box mostly through the wrist links."""
+        total, wrench = np.zeros(3), np.zeros(6)
+        for i in range(self.d.ncon):
+            bodies = self.m.geom_bodyid[self.d.contact[i].geom]
+            if self.box in bodies:
+                other = bodies[0] if bodies[1] == self.box else bodies[1]
+                if other in self.side:
                     mujoco.mj_contactForce(self.m, self.d, i, wrench)
-                    total[a] += wrench[0]
-        return total
+                    total[self.side[other]] += wrench[0]
+        return total[:2]
 
     def start(self, mass=1., mu=1., seed=1, floor_mu=None):
         """Begin an episode. Then call observe() and advance() once per control step."""
