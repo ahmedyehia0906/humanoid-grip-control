@@ -23,7 +23,7 @@ def test_floor_friction_depends_on_the_seed_only():
 def test_scheduled_squeeze():
     f = scheduled_squeeze(true_values(2, .5), QPParams(margin=1.5))(None, 0, None)
     assert np.allclose(f, [[1.5 * 2 * 9.81, 0, 0]] * 2)
-    slipping = scheduled_squeeze(lambda *_: (2, .5, 1.0), QPParams(margin=1.0, slip_gain=.5))(None, 0, None)
+    slipping = scheduled_squeeze(lambda *_: (2, .5, 1.0, None), QPParams(margin=1.0, slip_gain=.5))(None, 0, None)
     assert np.allclose(slipping, f)
 
 

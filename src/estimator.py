@@ -64,7 +64,7 @@ def learned_values(path, seed):
     online = OnlineEstimator(path, seed)
 
     def estimate(env, k, out):
-        mass, mu, slip, _ = online(env, k, out)
-        return float(np.clip(mass, .5, 6)), float(np.clip(mu, .3, 1.2)), slip
+        mass, mu, slip, squeeze = online(env, k, out)
+        return float(np.clip(mass, .5, 6)), float(np.clip(mu, .3, 1.2)), slip, np.maximum(squeeze, 0)
 
     return estimate

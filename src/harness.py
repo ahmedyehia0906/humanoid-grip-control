@@ -1,4 +1,4 @@
-"""Frozen HAIC box-carry policy in MuJoCo, with optional added hand forces."""
+"""Frozen HAIC policies (box carry; box on a cart) in MuJoCo, with optional added hand forces."""
 import sys
 from pathlib import Path
 
@@ -28,15 +28,20 @@ ARMS = np.arange(15, 29)  # both arms, 7 joints each
 FLOOR_MU = (.4, 1.2)      # range of the friction between box and floor
 SUBSTEPS = 10             # 500 Hz physics and PD, 50 Hz policy and grip controller
 
+# task -> (policy, reference motion, robot model)
+TASKS = {"box": ("box_plane/policy-hbrlhotq-final.onnx", "box_1", "g1_29dof_rev_1_0_box.xml"),
+         "cart": ("pull_cart_box/policy-o338vk90-final.onnx", "pull_cart_box", "g1_29dof_rev_1_0_pull_cart_box.xml")}
+
 
 class BoxCarry:
-    def __init__(self, force_point="wrist"):
-        """force_point: where J^T f acts, the wrist link origin ("wrist") or the hand centre ("palm")."""
-        p = ROOT / "controller"
-        self.policy = im.InterMimicRod(p / "policy/haic/box_plane/policy-hbrlhotq-final.onnx",
-                                       p / "motion/mirobotA/box_1")
+    def __init__(self, force_point="wrist", task="box"):
+        """task: "box" (pick up, carry, put down) or "cart" (put the box on a cart, then pull the cart).
+        force_point: where J^T f acts, the wrist link origin ("wrist") or the hand centre ("palm")."""
+        self.task = task
+        policy, motion, xml = TASKS[task]
+        self.policy = im.InterMimicRod(ROOT / "controller/policy/haic" / policy, ROOT / "controller/motion/mirobotA" / motion)
         # An explicit contact pair gives the box and the floor their own friction, apart from box and hands.
-        spec = mujoco.MjSpec.from_file(str(ROOT / "assets/robots/g1/g1_29dof_rev_1_0_box.xml"))
+        spec = mujoco.MjSpec.from_file(str(ROOT / "assets/robots/g1" / xml))
         pair = spec.add_pair(name="box_floor", geomname1="floor", geomname2="box")
         pair.condim = int(spec.geom("left_hand_collision").condim)
         self.m = spec.compile()
@@ -58,7 +63,10 @@ class BoxCarry:
         self.steps = ref.motion_steps - 1
         z = ref.body_pos_w[:, ref.body_names.index("mybox"), 2]  # reference box height
         up = np.where(z > z[0] + .02)[0]
-        self.grip_window = (up[0] - 15, up[-1] + 3)  # known from the motion, no contact sensor
+        # The grip window is known from the motion, no contact sensor. On the cart the box stays above its start
+        # height, so there the window ends at put-down: back within 2 cm of the final height after the top.
+        self.put_down = int(z.argmax() + np.where(np.abs(z[z.argmax():] - z[-1]) < .02)[0][0])
+        self.grip_window = (up[0] - 15, up[-1] + 3 if task == "box" else self.put_down)
         self.J = np.zeros((3, self.m.nv))
 
     def reset(self, mass, mu, seed, floor_mu=None):
@@ -99,6 +107,16 @@ class BoxCarry:
             mujoco.mj_jacBody(self.m, self.d, self.J, None, self.hands[a])
         return self.J[:, 6 + ARMS].T @ self.hand_axes(a)
 
+    def squeeze(self):
+        """True contact force [N] between the box and each hand along the contact normals (simulator only)."""
+        total, wrench = np.zeros(2), np.zeros(6)
+        for i, c in enumerate(self.d.contact):
+            for a in (0, 1):
+                if {c.geom1, c.geom2} == {self.box_geom, self.palms[a]}:
+                    mujoco.mj_contactForce(self.m, self.d, i, wrench)
+                    total[a] += wrench[0]
+        return total
+
     def start(self, mass=1., mu=1., seed=1, floor_mu=None):
         """Begin an episode. Then call observe() and advance() once per control step."""
         self.reset(mass, mu, seed, floor_mu)
@@ -132,6 +150,10 @@ class BoxCarry:
         d, box_z = self.d, self.box_z
         standing = d.xpos[self.pelvis][2] > .6 and d.xmat[self.pelvis].reshape(3, 3)[2, 2] > .9
         fell = self.fell or not standing
+        if self.task == "cart":  # placed: the box lies on the cart 0.8 s after put-down
+            at = self.put_down + 40
+            placed = len(box_z) > at and .28 < box_z[at] < .45
+            return dict(success=bool(placed and not fell), fell=bool(fell), placed=bool(placed), steps=len(box_z))
         carried = len(box_z) > 270 and min(box_z[150:270]) > .35
         moved = d.xpos[self.box][0] - self.x0 > 1.
         return dict(success=bool(not fell and carried and moved), fell=bool(fell), steps=len(box_z))

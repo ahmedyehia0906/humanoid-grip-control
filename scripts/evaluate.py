@@ -4,6 +4,7 @@ import csv
 import multiprocessing as mp
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import mujoco
@@ -20,7 +21,8 @@ from qp_grip import QPGrip, QPParams, scheduled_squeeze, true_values  # noqa: E4
 from residual_env import ResidualGrip  # noqa: E402
 
 # S and S-est are C and D without the QP: the same desired squeeze applied directly.
-METHODS = ["A", "B", "S", "S-est", "C", "D", "E"]
+# C-total and D-total subtract the squeeze the policy already applies.
+METHODS = ["A", "B", "S", "S-est", "C", "D", "C-total", "D-total", "E"]
 MODEL = ROOT / "models" / "estimator.pt"
 POLICY = ROOT / "models" / "residual_s1.pt"
 # (mass [kg], friction) used during development
@@ -30,11 +32,11 @@ env = None
 policy = POLICY
 
 
-def init_worker(policy_path):
+def init_worker(policy_path, task="box"):
     global env, policy
     policy = policy_path
     torch.set_num_threads(1)
-    env = BoxCarry()
+    env = BoxCarry(task=task)
 
 
 def episode(job):
@@ -46,9 +48,12 @@ def episode(job):
     elif method == "E":
         grip = ResidualGrip(policy, seed)
     elif method != "A":
-        estimate = true_values(mass, mu) if method in ("S", "C") else learned_values(MODEL, seed)
-        if method in ("C", "D"):
-            grip = qp = QPGrip(estimate, setting or QPParams())
+        estimate = true_values(mass, mu) if method in ("S", "C", "C-total") else learned_values(MODEL, seed)
+        if method.startswith(("C", "D")):
+            setting = setting or QPParams()
+            if method.endswith("-total"):
+                setting = replace(setting, total=True, n_min=0)
+            grip = qp = QPGrip(estimate, setting)
         else:
             grip = scheduled_squeeze(estimate, setting or QPParams())
     squeeze, saturated = [], []
@@ -65,7 +70,8 @@ def episode(job):
     result = env.run(mass, mu, seed, grip=grip and wrapped, on_step=on_step)
     # dropped: the box left the floor by 10 cm but was not held above 0.35 m through the carry (steps 150-270)
     z = env.box_z
-    carried = len(z) > 270 and min(z[150:270]) > .35
+    # (on the cart task: it left the floor but was not placed on the cart)
+    carried = result["placed"] if env.task == "cart" else len(z) > 270 and min(z[150:270]) > .35
     dropped = max(z[:270]) > z[0] + .1 and not carried
     return dict(method=method, mass=mass, mu=mu, floor_mu=round(env.floor_mu, 3), seed=seed, **result, dropped=bool(dropped),
                 squeeze_n=round(float(np.mean(squeeze)), 2) if squeeze else 0.0,
@@ -74,8 +80,8 @@ def episode(job):
                 solve_ms=round(1e3 * float(np.median(qp.solve_times)), 3) if qp and qp.solve_times else 0.0)
 
 
-def run_jobs(jobs, workers=6, policy_path=POLICY):
-    with mp.get_context("spawn").Pool(workers, initializer=init_worker, initargs=(policy_path,)) as pool:
+def run_jobs(jobs, workers=6, policy_path=POLICY, task="box"):
+    with mp.get_context("spawn").Pool(workers, initializer=init_worker, initargs=(policy_path, task)) as pool:
         return pool.map(episode, jobs, chunksize=1)
 
 
