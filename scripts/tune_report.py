@@ -45,8 +45,6 @@ if __name__ == "__main__":
 
     success = lambda m, s: {(r["mass"], r["mu"], r["seed"]): r["success"] == "True" for r in groups[m, s]}
     pairs = [(a, best[a]["setting"], b, best[b]["setting"], why) for a, b, why in PAIRS]
-    pairs.append(("S-est", best["S"]["setting"], "B", best["B"]["setting"], "knowing the load, margin of S"))
-    pairs.append(("D", best["D"]["setting"], "S-est", best["S"]["setting"], "the QP, S-est with the margin of S"))
     pairs.append(("D", best["D"]["setting"], "B", "30", "against the old baseline"))
     tests = [dict(first=a, first_setting=sa, second=b, second_setting=sb, question=why, **compare(success(a, sa), success(b, sb)))
              for a, sa, b, sb, why in pairs]
@@ -64,14 +62,15 @@ if __name__ == "__main__":
         points = [t for t in table if t["method"] == name]
         x, y = [float(t["setting"]) for t in points], [100 * t["rate"] for t in points]
         error = [[a - 100 * t["ci_low"] for a, t in zip(y, points)], [100 * t["ci_high"] - a for a, t in zip(y, points)]]
-        axes[name != "B"].errorbar(x, y, yerr=error, color=colour, marker=marker, lw=2, elinewidth=1, capsize=2, label=label)
+        axes[int(name != "B")].errorbar(x, y, yerr=error, color=colour, marker=marker, lw=2, elinewidth=1, capsize=2, label=label)
     axes[0].set_xlabel("constant squeeze per hand [N]")
     axes[1].set_xlabel("margin")
     axes[0].set_ylabel("success over all 28 cells [%]")
     for ax in axes:
         ax.axhline(100 * best["A"]["rate"], color="k", lw=1, ls=":", label="A: frozen policy")
         ax.grid(alpha=.25)
-        ax.legend(frameon=False, fontsize=8)
+        ax.set_ylim(15, 62)
+        ax.legend(frameon=False, fontsize=8, loc="upper left", ncol=2)
     fig.suptitle("Tuning on development seeds 901-920 (bars: 95% interval)")
     fig.tight_layout()
     fig.savefig(ROOT / "media" / "tuning.png", dpi=140)
