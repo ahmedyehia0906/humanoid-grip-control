@@ -1,0 +1,3 @@
+method,mass,mu,seed,success,slip_onset_s,max_box_height_m,reference_height_m,end_time_s
+A,3.5,1.0,1,False,2.32,0.319,0.821,5.24
+B,3.5,1.0,1,True,,0.7,0.821,8.18

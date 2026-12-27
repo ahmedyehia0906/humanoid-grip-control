@@ -1,4 +1,4 @@
-"""Slip plot (and its numbers, results/slip.csv): the same 3.5 kg box and start, without (A) and with (B) a constant 30 N squeeze."""
+"""Slip plot (and its numbers, results/slip.csv): the same 3.5 kg box and start, without (A) and with (B) a constant 40 N squeeze."""
 import csv
 import sys
 from pathlib import Path
@@ -30,7 +30,7 @@ if __name__ == "__main__":
     env = BoxCarry()
     ref = env.policy.refmotion
     ref_z = ref.body_pos_w[:, ref.body_names.index("mybox"), 2]
-    runs = {"A: frozen policy (fails)": None, "B: + 30 N squeeze (succeeds)": constant_squeeze(30)}
+    runs = {"A: frozen policy (fails)": None, "B: + 40 N squeeze (succeeds)": constant_squeeze(40)}
     fig, ax = plt.subplots(5, 2, figsize=(10, 11), sharex=True, sharey="row")
     numbers = []
     for col, (title, grip) in enumerate(runs.items()):
