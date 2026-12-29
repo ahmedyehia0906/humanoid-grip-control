@@ -5,3 +5,4 @@ __pycache__/
 data/
 logs/
 media/*.mp4
+models/walker/
