@@ -1,0 +1,47 @@
+# Protocol of the V1 comparison
+
+Written before the test layouts were run. Changes after that point are listed at the end.
+
+**Question.** A camera cannot see weight or hand friction. Does estimating both during the lift lead to better decisions
+(far slot, near slot, put back) than one fixed weight limit?
+
+**Data, all with different seeds**
+
+| Seeds | Use |
+|---|---|
+| 500000+ | lifts that train the weighing network |
+| 90000+ | pilot carries that fix where a put-down box lands |
+| 100000+ | single carries that fit the carry model |
+| 400000+ | simulated layouts that tune the simple rules (geometry only) |
+| 1-999 | development layouts |
+| 300000+ | test layouts, run once |
+
+**Task.** Three boxes that look the same, one near and two far slots. Weight 1.5-4.5 kg, hand friction 0.45-1.1, floor
+friction 0.4-1.2, random positions. The robot walks, lifts, estimates, decides and carries. Every method gets the same
+layouts, seeds and skills.
+
+**Score per layout.** +1 for a box that stands within 20 cm of its slot at the end. -1 for a carry that fails: dropped,
+fallen, misplaced, moved later or timed out. 0 for a box that is put back or was never lifted. A fall ends the layout.
+
+**Methods**
+
+1. *ignore load*: always carry
+2. *weight limits*: heaviest box allowed per kind of slot, tuned
+3. *success limit*: lowest accepted chance of success from the carry model, at the real distance, tuned
+4. *planner*: looks ahead to the boxes that are still to come
+5. *planner, weight only*: the same without friction
+6. *true values* and *true values, weight only*: the planner with a carry model fitted on, and fed with, the simulator's
+   values. They are references, not strict upper bounds.
+
+**Statistics.** Mean score difference over the same layouts, as a percentage of *true values*, with a 95% bootstrap
+interval over whole layouts (10,000 resamples).
+
+**Decisions**
+
+- Primary: *planner* minus *weight limits*. Pass if it is at least 10 points and the interval is above zero.
+- Only if that passes: *planner* minus *success limit*. Supported if the interval is above 5 points, rejected if it is
+  below 5, otherwise undecided.
+- Friction: *true values* minus *true values, weight only*. The idea is wrong if the interval is below 5 points, supported
+  if it is above 5, otherwise undecided.
+
+**Not used:** a slip detector. It would change the outcomes that the carry model was fitted on.

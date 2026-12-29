@@ -10,7 +10,7 @@ MASS, MU, FLOOR_MU = (1.5, 4.5), (.45, 1.1), (.4, 1.2)
 START = (-1.6, 0., 0.)
 VIA = .55                     # the robot lines up this far behind the lifting pose, then walks straight in
 TOLERANCE = .20               # a delivered box stands upright with its centre this close to the slot [m]
-DROP_SPEED = 1.8              # a box that sinks faster than this while being put down was dropped [m/s]
+DROP_SPEED = 2.5              # sinking faster than this during the put-down counts as a drop [m/s]; the clip itself reaches 2
 
 
 def random_box(rng, y):
@@ -107,7 +107,7 @@ class Task:
     def deliver(self, i, slot, mass):
         r = self.robot
         target = placing_pose(self.layout["slots"][slot], mass, self.offset)
-        why = r.walk_to(target, (self.route_to(r.pose(), target, held=i) or [target[:2]])[:-1])
+        why = r.walk_to(target, (self.route_to(r.pose(), target, held=i) or [target[:2]])[:-1], tol=.04)
         if why == "dropped" or why == "fell":
             r.release()
             return why

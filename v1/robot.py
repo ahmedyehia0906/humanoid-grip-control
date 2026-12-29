@@ -20,8 +20,10 @@ WALK_KD = np.array([2, 2, 2, 4, 2, 2] * 2 + [5] * 3, float)
 WALK_POSE = np.array([-.1, 0, 0, .3, -.2, 0] * 2 + [0] * 3, float)
 SQUEEZE = 40.                    # N per hand
 ARM_GAIN = 10.                   # stiffness of the arm hold, relative to HAIC's gains
-LIFTED, PUT_DOWN = 150, 278      # steps of the HAIC clip
-REACH = .45                      # pelvis to box centre where the HAIC clip starts [m]
+# Steps of the HAIC clip. It begins with the feet 41 cm apart and draws them in; after a walk they are already 25 cm apart.
+# Lifting from step 0 then tilts the box and most carries fail, so the lift starts at step 40, where the stances agree.
+FIRST, LIFTED, PUT_DOWN = 40, 150, 278
+REACH = .53                      # pelvis to box centre at the start of the lift [m]
 STEP = .02
 
 
@@ -186,13 +188,13 @@ class Robot:
         return np.array([forward, 0, np.clip(1.5 * turn, -.6, .6)])
 
     def lift(self, i):
-        """Lift box i from the standing start of the clip and estimate its mass and friction on the way up."""
+        """Lift box i and estimate its mass and friction on the way up."""
         s = self.s
         s.activate(i)
         s.policy.reset_history()
-        s.policy.refmotion.t = 0
+        s.policy.refmotion.t = FIRST
         self.signals = []
-        for k in self._policy(0, LIFTED, LIFTED):
+        for k in self._policy(FIRST, LIFTED, LIFTED):
             self.signals.append(record(s, k, s.out, self.rng))
         if self.fell:
             return Lift(False)

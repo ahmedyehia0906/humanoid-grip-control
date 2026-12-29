@@ -16,7 +16,7 @@ from torch import nn
 from scene import REPO  # also makes src/ importable
 from signals import FRAME, NOISE, frame
 
-USED = range(70, 150, 2)     # control steps of the clip that the network sees: grasp and lift, at 25 Hz
+USED = range(30, 110, 2)     # control steps of the lift that the network sees: grasp and lift, at 25 Hz
 
 
 def record(scene, k, out, rng):
@@ -41,7 +41,7 @@ class Weigher(nn.Module):
 
     @torch.no_grad()
     def read(self, signals):
-        """signals of one lift, (150, FRAME) -> mass [kg], friction"""
+        """signals of one lift, (110, FRAME) -> mass [kg], friction"""
         return tuple(map(float, self(torch.from_numpy(signals[list(USED)])[None])[0]))
 
     @classmethod
@@ -69,7 +69,7 @@ def one_lift(seed):
     _task.start(dict(seed=seed, boxes=[box], slots={}), (*start, box["yaw"] + rng.uniform(-.8, .8)))
     status, _ = _task.fetch(0)
     x = np.array(getattr(_task.robot, "signals", []), np.float32)
-    ok = status == "lifted" and len(x) == 150
+    ok = status == "lifted" and len(x) == 110
     return (x[list(USED)] if ok else np.zeros((len(USED), FRAME), np.float32)), box["mass"], box["mu"], ok
 
 
