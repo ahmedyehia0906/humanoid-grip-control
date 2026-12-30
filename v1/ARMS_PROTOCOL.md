@@ -17,3 +17,9 @@ were lifted. Difference in points, 95% bootstrap over seeds, exact McNemar test.
 
 Everything else is secondary: motor effort, delays of 0, 20 and 60 ms, off-centre and forward loads, box width.
 The old test (8 ms delay on the whole torque) is repeated to show what the wrong place for the delay does.
+
+## Changes after the plan was committed
+
+The first run of the test had a bug: after a box was lost in the first second, the realistic motor values stayed in the scene, so
+later lifts in the same process were not the same for every hold. The bug was fixed, a test was added (`tests/test_arms.py`), and
+the whole test was run again with the same seeds and settings. Nothing was retuned. Tuning had been done with the bug present.

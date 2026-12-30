@@ -128,7 +128,9 @@ class ArmRobot(Robot):
         m = self.s.m
         self.model = mujoco.MjData(m)                       # scratch copy for gravity torques
         self.dofs = np.arange(6 + 15, 6 + 29)
-        self.usual = {k: getattr(m, k)[self.dofs].copy() for k in ("dof_armature", "dof_frictionloss", "dof_damping")}
+        if not hasattr(self.s, "usual"):                    # once per scene: a later robot may find realistic values in it
+            self.s.usual = {k: getattr(m, k)[self.dofs].copy() for k in ("dof_armature", "dof_frictionloss", "dof_damping")}
+        self.usual = self.s.usual
         self.trace, self.switched, self.arrived = [], False, False
 
     def start(self, *a):

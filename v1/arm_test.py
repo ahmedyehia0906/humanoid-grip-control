@@ -90,6 +90,10 @@ def report(rows):
     cells = defaultdict(list)
     for r in rows:
         cells[r["load"], r["motor"], r["hold"]].append(r)
+    lifts = defaultdict(set)
+    for r in rows:
+        lifts[r["load"], r["seed"]].add(r.get("est_mass"))
+    print("lifts that differ between holds of the same box (must be 0):", sum(len(v) > 1 for v in lifts.values()), "\n")
     print(f"{'load':11s}{'motors':15s}{'hold':18s} lifted arrived deliv | big Nm wrist Nm heat  shake  sag cm tilt press   full  kg error")
     for (load, motor, hold), v in cells.items():
         up = [r for r in v if r["lifted"]]
