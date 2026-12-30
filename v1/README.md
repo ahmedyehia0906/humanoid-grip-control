@@ -3,7 +3,41 @@
 A simulated Unitree G1 moves boxes that look identical. It learns how heavy and how slippery each box is by lifting it,
 then decides where the box can safely go: a far slot, a near slot, or back on the floor.
 
-RESULTS_PLACEHOLDER
+![Results](../media/v1_results.png)
+
+*Left: single carries used to fit the carry model, with 95% intervals. Right: the test on unseen three-box layouts.*
+
+## Result: the main claim did not pass
+
+The pass mark was fixed before the test: the planner had to beat the best weight limits by at least 10 points, with a 95%
+interval above zero. **It did not: +6.8 points, interval -5.1 to +17.7** (400 unseen layouts; 100 points is the score of
+the planner with true values).
+
+| Method | Score | Delivered | Failed carries |
+|---|---|---|---|
+| Ignore the load | 0.36 | 1.32 | 0.96 |
+| Best weight limits | 0.79 | 1.22 | 0.43 |
+| Best success limit | 0.87 | 1.26 | 0.40 |
+| Planner, weight only | 0.85 | 1.30 | 0.45 |
+| **Planner** | **0.85** | **1.30** | **0.45** |
+| True values, weight only | 0.84 | 1.28 | 0.44 |
+| True values | 0.89 | 1.30 | 0.41 |
+
+Per layout of three boxes. Score is delivered boxes minus failed carries.
+
+- **What holds:** estimating the load during the lift is worth a lot. The planner beats ignoring the load by 55 points
+  (interval 41 to 70), mostly by avoiding failed carries. This was a secondary comparison.
+- **Not shown:** that looking ahead helps. The simpler success limit scored about the same (planner -2.3 points, interval
+  -13.4 to +7.6).
+- **Undecided:** whether knowing friction improves decisions (+5.6 points with true values, interval -4.2 to +14.5).
+  Friction clearly changes which boxes arrive, but that did not clearly turn into better decisions.
+
+**A likely reason (found after the test, not yet tested).** The carry model learned from single carries. For the first
+box of a layout it is right: 81% delivered, 80% predicted. For the second and third it is too optimistic: 72% and 69%
+delivered, 82% and 80% predicted. The next version should learn from carries inside full layouts, with new seeds for
+fitting, development and test. The 400 layouts used here must not be used for scoring again.
+
+`media/v1_demo.mp4` shows one layout picked because it illustrates the decisions. It is not typical evidence.
 
 ## How it works
 
@@ -40,7 +74,7 @@ python setup_third_party.py                 # HAIC code and policy
 python -m pip install scikit-learn viser
 python v1/get_walker.py                     # NVIDIA's two walking policies
 python v1/gui.py                            # then open http://localhost:8080
-python v1/video.py media/v1.mp4 --seed 300000
+python v1/video.py media/v1.mp4 --seed 300063 --method "ignore load" planner
 python -m pytest tests/test_v1.py
 ```
 
@@ -54,7 +88,7 @@ python v1/experiment.py offset data/v1/pilot.jsonl
 python v1/collect.py data/v1/carries.jsonl --runs 1000 --first-seed 100000
 python v1/experiment.py fit data/v1/carries.jsonl
 python v1/experiment.py run data/v1/test.jsonl --first-seed 300000 --layouts 400
-python v1/experiment.py report data/v1/test.jsonl
+python v1/experiment.py report data/v1/test.jsonl   # or v1/results/test.jsonl, the recorded runs
 ```
 
 The rules of the comparison were committed before the test was run: [PROTOCOL.md](PROTOCOL.md).

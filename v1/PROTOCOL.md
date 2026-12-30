@@ -54,4 +54,5 @@ interval over whole layouts (10,000 resamples).
 
 ## Changes after the test was run
 
-None.
+None to the skills, settings, rules, layouts or statistics. Only the film, the figure, the control panel's view and this
+guide changed. The analysis of the first, second and third box in the README was not planned and is exploratory.

@@ -19,7 +19,7 @@ NAMES = {"ignore load": "Ignore the load", "weight limits": "Best weight limits"
 def wilson(k, n, z=1.96):
     p, d = k / n, 1 + z * z / n
     c, h = (p + z * z / (2 * n)) / d, z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return p, c - h, c + h
+    return p, min(c - h, p), max(c + h, p)
 
 
 def carries(ax, records):

@@ -1,5 +1,7 @@
 # Grip control on top of a frozen humanoid policy
 
+> This branch adds [V1](v1/README.md): the robot weighs several look-alike boxes by lifting them and decides where each one can go.
+
 **In MuJoCo, adding controlled hand forces to a frozen Unitree G1 box-carry policy raised its success rate over a grid of box masses and hand frictions from 20.3% to 45.1%, without changing the policy. The best constant squeeze, tuned on the same development starts, reaches 40.7%.** So most of the gain comes from squeezing at all, and the controller adds 4.4 points (95% interval 2.7 to 6.0). A small learned residual does better still (48.5%), and on a second base policy all four grip controllers I tested made things worse.
 
 ![Same 3.5 kg box, same start: the frozen policy drops it, the grip controller carries it](media/compare.gif)
