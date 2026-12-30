@@ -1,6 +1,7 @@
 # Protocol of the V1 comparison
 
-Written before the test layouts were run. Changes after that point are listed at the end.
+Committed before the test layouts were run, together with the frozen settings (`settings.json`, `carries.jsonl`,
+`models/v1_weigher.pt`). Changes after that point are listed at the end.
 
 **Question.** A camera cannot see weight or hand friction. Does estimating both during the lift lead to better decisions
 (far slot, near slot, put back) than one fixed weight limit?
@@ -14,7 +15,10 @@ Written before the test layouts were run. Changes after that point are listed at
 | 100000+ | single carries that fit the carry model |
 | 400000+ | simulated layouts that tune the simple rules (geometry only) |
 | 1-999 | development layouts |
-| 300000+ | test layouts, run once |
+| 300000-300399 | test layouts, run once |
+
+**Size.** 400 layouts per method. On 60 development layouts the 95% interval of *planner* minus *success limit* was 19
+points to either side; 400 layouts should bring that to about 7.
 
 **Task.** Three boxes that look the same, one near and two far slots. Weight 1.5-4.5 kg, hand friction 0.45-1.1, floor
 friction 0.4-1.2, random positions. The robot walks, lifts, estimates, decides and carries. Every method gets the same
@@ -25,7 +29,7 @@ fallen, misplaced, moved later or timed out. 0 for a box that is put back or was
 
 **Methods**
 
-1. *ignore load*: always carry
+1. *ignore load*: always carry, near or far slot first, whichever tuned better
 2. *weight limits*: heaviest box allowed per kind of slot, tuned
 3. *success limit*: lowest accepted chance of success from the carry model, at the real distance, tuned
 4. *planner*: looks ahead to the boxes that are still to come
@@ -45,3 +49,9 @@ interval over whole layouts (10,000 resamples).
   if it is above 5, otherwise undecided.
 
 **Not used:** a slip detector. It would change the outcomes that the carry model was fitted on.
+
+**Known simplification.** A fall ends a layout, but the planner does not model that. Every method pays for it.
+
+## Changes after the test was run
+
+None.
