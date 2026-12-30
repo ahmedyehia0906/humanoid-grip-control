@@ -6,13 +6,18 @@ from PIL import Image, ImageDraw, ImageFont
 SLOT_COLOUR = {"near": (.13, .55, .45), "far": (.33, .29, .72)}
 
 
+def slot_name(slot):
+    """near1 -> near slot, far2 -> far slot 2"""
+    return "near slot" if slot.startswith("near") else f"far slot {slot[3:]}"
+
+
 def say(event, *a):
     """One line for the viewer about an event of Task.log."""
     if event == "go":
         return f"Going to box {a[0] + 1}"
     if event == "decide":
         i, lift, slot, _ = a
-        what = "too risky, putting it back" if slot is None else f"{slot.rstrip('12')} slot"
+        what = "too risky, putting it back" if slot is None else slot_name(slot)
         return f"Box {i + 1}: about {lift.mass:.1f} kg, friction {lift.mu:.2f}  >  {what}"
     return f"Box {a[0] + 1}: {'put back' if a[1] == 'back' else a[1]}"
 

@@ -11,7 +11,7 @@ import mujoco
 import numpy as np
 import viser
 
-from draw import SLOT_COLOUR, say
+from draw import SLOT_COLOUR, say, slot_name
 from experiment import METHODS, RECORDS, SETTINGS, rules
 from planner import load_records
 from task import Task, random_layout, score
@@ -40,6 +40,7 @@ class App:
         self.task.robot.on_step = self.on_step
         self.server = viser.ViserServer(port=port)
         self.server.scene.set_up_direction("+z")
+        self.server.initial_camera.position, self.server.initial_camera.look_at = (-3.2, -5.2, 4.6), (2.4, .2, 0.)
         self.server.scene.add_grid("/floor", width=14, height=10, cell_size=.5)
         self.parts, self.boxes, self.marks, self.busy, self.stop = [], [], [], False, False
         self.add_robot()
@@ -85,7 +86,7 @@ class App:
             colour = tuple(int(255 * c) for c in SLOT_COLOUR[name.rstrip("12")])
             h = scene.add_box(f"/slot_{name}", dimensions=(.44, .52, .02), color=colour, position=(x, y, .01))
             h.on_click(lambda _, name=name: self.pick_slot(name))
-            self.marks += [h, scene.add_label(f"/slot_{name}/name", f"Slot {name}", position=(0, 0, .15))]
+            self.marks += [h, scene.add_label(f"/slot_{name}/name", slot_name(name).capitalize(), position=(0, 0, .15))]
         self.task.start(self.layout)
         self.draw()
         self.reset_choices()
@@ -116,7 +117,7 @@ class App:
         for i, h in enumerate(self.boxes):
             h.color = CHOSEN if i in self.order else PLAIN
         self.plan.content = "**Plan**\n\n" + "\n".join(
-            f"{n}. Box {i + 1}: {'slot ' + self.wishes[i] if i in self.wishes else 'the robot chooses'}"
+            f"{n}. Box {i + 1}: {slot_name(self.wishes[i]) if i in self.wishes else 'the robot chooses'}"
             for n, i in enumerate(self.full_order(), 1))
 
     def launch(self):
