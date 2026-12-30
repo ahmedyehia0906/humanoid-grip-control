@@ -97,10 +97,11 @@ The rules of the comparison were committed before the test was run: [PROTOCOL.md
 
 - **Simulation only.** Box and robot positions come from the simulator, with 1 cm and 0.6 degrees of noise. There is no
   camera or map building yet.
-- **The arms are held 10 times stiffer than HAIC's own gains.** In an earlier test this failed in 8 of 8 runs with 8 ms of
-  arm delay, so it would not transfer to a real G1 as it is.
+- **The arms are held 10 times stiffer than HAIC's own gains,** and one shoulder works at about 21.5 of 25 Nm, which a real motor
+  probably cannot do for long. An earlier test that blamed 8 ms of delay put the delay in the wrong place: [ARMS.md](ARMS.md).
 - **Slippery boxes often fail at the lift,** before the planner can help: 189 of 1,000 boxes in the carry data were never
   lifted.
 - **Put-downs are fast.** The HAIC clip lowers the box at up to 2 m/s.
-- **One box shape, flat floor, no stacking.** The carry model holds only for this grip, these gains and this box.
+- **One box size with its weight in the middle, flat floor, no stacking.** Off-centre or sliding contents break many carries,
+  and 4 cm of width shifts the weight reading by up to 1 kg ([ARMS.md](ARMS.md)). The carry model holds only for this grip, these gains and this box.
 - The planner ignores that a fall ends a layout.

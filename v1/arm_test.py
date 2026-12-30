@@ -1,6 +1,6 @@
 """Same lifted box, different arms: compares ways to hold the box with realistic motors.
 
-    python v1/arm_test.py run data/v1/arms.jsonl --plan tune|test --first-seed 700000 --seeds 40
+    python v1/arm_test.py run data/v1/arms.jsonl --plan tune|test|driver --first-seed 700000 --seeds 40
     python v1/arm_test.py report data/v1/arms.jsonl"""
 import argparse
 import json
@@ -19,6 +19,9 @@ LOADS = {"centred": {}, "off-centre": dict(shift=(0, .05)), "forward": dict(shif
          "narrow": dict(width=.32), "wide": dict(width=.40)}
 MOTORS = {"ideal": IDEAL, "real 0 ms": Motor(command=0, state=0), "real 5 ms": Motor(), "real 20 ms": Motor(command=20), "real 60 ms": Motor(command=60),
           "old test, 8 ms": Motor(whole=8)}
+# Added after the test: how slow may the motor's own loop be?
+DRIVER = {f"driver {n} ms": Motor(driver=n) for n in (2, 3, 4)}
+DRIVER |= {f"driver {n} ms, slippery": Motor(driver=n, friction=.1, viscous=0.) for n in (1, 2, 4)}
 OLD, NEW = "V1 stiff", "two contacts"
 P = dict(feel=True, points=True)
 TUNE = {"V1 stiff": HOLDS["V1 stiff"], "hardware gains": HOLDS["hardware gains"], "one contact 50": Hold(**SOFT, feel=True), "one contact": HOLDS["one contact"],
@@ -31,6 +34,8 @@ scenes = {}
 def plan(name):
     if name == "tune":
         return [(load, "real 5 ms", h) for load in ("centred", "sliding", "off-centre") for h in TUNE]
+    if name == "driver":
+        return [("centred", m, h) for m in DRIVER for h in (OLD, "hardware gains") if h == OLD or "slip" not in m]
     return [("centred", m, OLD) for m in MOTORS] + [("centred", m, NEW) for m in ("real 5 ms", "real 20 ms", "real 60 ms")] + \
            [("centred", "real 5 ms", h) for h in ("V1 soft", "hardware gains", "one contact")] + \
            [(load, "real 5 ms", h) for load in ("off-centre", "forward", "sliding") for h in (OLD, NEW)] + \
@@ -43,7 +48,7 @@ def run(job):
     scene = scenes.setdefault(load, LoadScene(**LOADS[load]))
     rng = np.random.default_rng([seed, 7])
     box = dict(mass=float(rng.uniform(2., 3.5)), mu=float(rng.uniform(.6, 1.1)), floor_mu=float(rng.uniform(.4, 1.2)), x=0., y=0., yaw=0.)
-    r = ArmRobot(scene, HOLDS.get(hold) or TUNE[hold], MOTORS[motor])
+    r = ArmRobot(scene, HOLDS.get(hold) or TUNE[hold], {**MOTORS, **DRIVER}[motor])
     task = Task(r, offset=OFFSET)
     slot = (3.5, float(rng.uniform(-1., 1.)))
     task.start(dict(seed=seed, boxes=[box], slots=dict(slot=slot)), (*in_front((0, 0), 0, -REACH - .8), 0.))
@@ -94,12 +99,12 @@ def report(rows):
     for r in rows:
         lifts[r["load"], r["seed"]].add(r.get("est_mass"))
     print("lifts that differ between holds of the same box (must be 0):", sum(len(v) > 1 for v in lifts.values()), "\n")
-    print(f"{'load':11s}{'motors':15s}{'hold':18s} lifted arrived deliv | big Nm wrist Nm heat  shake  sag cm tilt press   full  kg error")
+    print(f"{'load':11s}{'motors':22s}{'hold':18s} lifted arrived deliv | big Nm wrist Nm heat  shake  sag cm tilt press   full  kg error")
     for (load, motor, hold), v in cells.items():
         up = [r for r in v if r["lifted"]]
         q = [r for r in up if "big" in r]
         med = lambda k: np.median([r[k] for r in q]) if q else np.nan
-        print(f"{load:11s}{motor:15s}{hold:18s} {len(up):3d}/{len(v):<3d}  {sum(r['arrived'] for r in up):3d}   {sum(r['end'] == 'delivered' for r in up):3d}  |"
+        print(f"{load:11s}{motor:22s}{hold:18s} {len(up):3d}/{len(v):<3d}  {sum(r['arrived'] for r in up):3d}   {sum(r['end'] == 'delivered' for r in up):3d}  |"
               f" {med('big'):5.1f}  {med('wrist'):5.1f}  {med('heat'):5.0f}  {med('shake'):5.2f}  {med('sag'):5.1f}  {med('tilt'):4.1f}"
               f"  {np.median([np.mean(r['press']) for r in q]) if q else np.nan:4.0f}  {med('full'):5.2f}  {np.mean([r['est_mass'] - r['mass'] for r in up]) if up else np.nan:+.2f}")
     print()
