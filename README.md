@@ -1,6 +1,100 @@
-# Grip control on top of a frozen humanoid policy
+# A humanoid that weighs boxes by lifting them
 
-> This branch adds [V1](v1/README.md): the robot weighs several look-alike boxes by lifting them and decides where each one can go.
+A simulated Unitree G1 walks to boxes that look identical, lifts each one, feels how heavy and how slippery it is, and then decides: carry it to a far slot, to a near slot, or put it back.
+
+![Left: carries every box, drops one and falls. Right: puts the 4 kg box back and delivers the other two.](media/v1_demo.gif)
+
+*The same three boxes, 4 times real speed. Left: the robot ignores the load. Right: it uses what it felt. This layout was picked because it shows the idea well; it is not typical evidence. ([video](media/v1_demo.mp4))*
+
+The project has two parts, and the second is built on the first:
+
+| | Question | Where |
+|---|---|---|
+| **Part 2, new** | Can the robot learn a box's load by lifting it, and use that to decide where the box can go? | this section, details in [v1/](v1/README.md) |
+| **Part 1** | Can a frozen humanoid policy carry heavier and more slippery boxes if only the grip force is controlled? | [below](#grip-control-on-top-of-a-frozen-humanoid-policy), unchanged |
+
+## Architecture
+
+Each layer answers one question and gives a simpler order to the layer below. The higher the layer, the slower it runs.
+
+```mermaid
+flowchart TB
+    OP["<b>Operator</b><br/>order and slots in a browser panel"]
+    PL["<b>Planner</b>, once per box<br/>far, near or put back?<br/>dynamic program on a learned carry model"]
+    RT["<b>Route</b>, once per walk<br/>A* on a 10 cm grid"]
+    WG["<b>Weighing network</b>, once per lift<br/>GRU on 1.6 s of arm signals"]
+    WK["<b>Walking policy</b>, 50 Hz<br/>NVIDIA GR00T, frozen<br/>legs and waist"]
+    BX["<b>Box policy</b>, 50 Hz<br/>HAIC, frozen<br/>lift and put down"]
+    GR["<b>Grip layer</b>, from part 1<br/>added squeeze J^T f<br/>and a stiff arm hold for the carry"]
+    PD["<b>PD and torque limits</b>, 500 Hz"]
+    SIM["<b>Unitree G1 and boxes</b> in MuJoCo"]
+
+    OP -->|order, slots| PL
+    PL -->|box, slot| RT
+    RT -->|walking speed| WK
+    PL -->|lift, put down| BX
+    BX -->|arm signals of the lift| WG
+    WG -->|mass, friction| PL
+    WK -->|target angles| PD
+    BX -->|target angles| PD
+    GR -->|extra torque| PD
+    PD --> SIM
+
+    classDef own fill:#1f45d6,stroke:#1f45d6,color:#ffffff
+    classDef frozen fill:#f4eadd,stroke:#8f5c2b,color:#1b1712
+    class OP,PL,RT,WG,GR own
+    class WK,BX,SIM,PD frozen
+```
+
+Blue: built in this project. Light: borrowed policies, and the simulated robot with its standard joint control. There is no camera, map building or language command yet: box and robot positions come from the simulator, with noise.
+
+Part 2 uses the plain constant squeeze of part 1 (40 N per hand), not its QP. The weighing network has the idea of part 1's estimator, but it is a new one, trained on lifts that follow a walk.
+
+## Results of part 2
+
+400 unseen layouts of three boxes. Settings and pass mark were fixed first, and the test was run once. Score: delivered boxes minus failed carries, per layout.
+
+| Method | Score | Delivered | Failed carries |
+|---|---|---|---|
+| Ignore the load | 0.36 | 1.32 | 0.96 |
+| Best weight limits | 0.79 | 1.22 | 0.43 |
+| Best limit on the chance of success | 0.87 | 1.26 | 0.40 |
+| **Planner** | **0.85** | **1.30** | **0.45** |
+| Planner with the true values | 0.89 | 1.30 | 0.41 |
+
+- **Feeling the load pays off.** The planner beats ignoring the load by 55 points out of 100 (95% interval 41 to 70), mostly through fewer failed carries. This was a secondary comparison.
+- **The main claim missed its pass mark.** The planner had to beat the best weight limits by 10 points, with an interval above zero. It reached +6.8 (-5.1 to +17.7). The weight limits also use the weight felt in the lift.
+- **Contents and box size matter.** With realistic arm motors, 46 of 60 centred boxes arrive, but only 29 of 60 when the contents slide. A box 4 cm narrower reads 1.0 kg too light.
+- **The hold is not ready for a real robot.** One shoulder works at about 21.5 of 25 Nm during the carry. A cooler hold that computes the push at both contact points of each arm needs 23% less heat, but fewer centred boxes arrive (36 of 60).
+
+More: [guide and full results](v1/README.md), [arms with realistic motors](v1/ARMS.md), [rules of the main test](v1/PROTOCOL.md), [rules of the arm test](v1/ARMS_PROTOCOL.md).
+
+## Run part 2
+
+Windows, Python 3.11, on the CPU:
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt scikit-learn viser
+.venv\Scripts\python setup_third_party.py      # HAIC code and policy
+.venv\Scripts\python v1\get_walker.py          # NVIDIA's walking policies
+.venv\Scripts\python v1\gui.py                 # then open http://localhost:8080
+```
+
+## What is where
+
+| Folder | Content |
+|---|---|
+| `v1/` | Part 2: planner, routes, skills, weighing, control panel, experiments and their results |
+| `src/`, `scripts/` | Part 1: grip controllers, estimator, evaluation. Part 2 uses its simulation harness |
+| `results/`, `models/`, `media/` | Data, networks and figures. `results/v1` and `models/v1` are the first version **of part 1**, not part 2 |
+| branch [`v0-grip-control`](https://github.com/ahmedyehia0906/humanoid-grip-control/tree/v0-grip-control) | The repository as it was before part 2 |
+
+The walking policy comes from [NVIDIA GR00T whole-body control](https://github.com/NVlabs/GR00T-WholeBodyControl) under NVIDIA's own licence. `get_walker.py` downloads it; it is not included here. The credits for the box policy are at the end.
+
+---
+
+# Grip control on top of a frozen humanoid policy
 
 **In MuJoCo, adding controlled hand forces to a frozen Unitree G1 box-carry policy raised its success rate over a grid of box masses and hand frictions from 20.3% to 45.1%, without changing the policy. The best constant squeeze, tuned on the same development starts, reaches 40.7%.** So most of the gain comes from squeezing at all, and the controller adds 4.4 points (95% interval 2.7 to 6.0). A small learned residual does better still (48.5%), and on a second base policy all four grip controllers I tested made things worse.
 
