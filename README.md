@@ -11,7 +11,7 @@ The project has two parts, and the second is built on the first:
 | | Question | Where |
 |---|---|---|
 | **Part 2, new** | Can the robot learn a box's load by lifting it, and use that to decide where the box can go? | this section, details in [v1/](v1/README.md) |
-| **Part 1** | Can a frozen humanoid policy carry heavier and more slippery boxes if only the grip force is controlled? | [below](#grip-control-on-top-of-a-frozen-humanoid-policy), unchanged |
+| **Part 1** | Can a frozen humanoid policy carry heavier and more slippery boxes if only the grip force is controlled? | [below](#grip-control-on-top-of-a-frozen-humanoid-policy) |
 
 ## Architecture
 
@@ -54,7 +54,7 @@ Part 2 uses the plain constant squeeze of part 1 (40 N per hand), not its QP. Th
 
 400 unseen layouts of three boxes. Settings and pass mark were fixed first, and the test was run once. Score: delivered boxes minus failed carries, per layout.
 
-| Method | Score | Delivered | Failed carries |
+| Method | Score | Delivered | Failed |
 |---|---|---|---|
 | Ignore the load | 0.36 | 1.32 | 0.96 |
 | Best weight limits | 0.79 | 1.22 | 0.43 |
@@ -62,10 +62,10 @@ Part 2 uses the plain constant squeeze of part 1 (40 N per hand), not its QP. Th
 | **Planner** | **0.85** | **1.30** | **0.45** |
 | Planner with the true values | 0.89 | 1.30 | 0.41 |
 
-- **Feeling the load pays off.** The planner beats ignoring the load by 55 points out of 100 (95% interval 41 to 70), mostly through fewer failed carries. This was a secondary comparison.
-- **The main claim missed its pass mark.** The planner had to beat the best weight limits by 10 points, with an interval above zero. It reached +6.8 (-5.1 to +17.7). The weight limits also use the weight felt in the lift.
-- **Contents and box size matter.** With realistic arm motors, 46 of 60 centred boxes arrive, but only 29 of 60 when the contents slide. A box 4 cm narrower reads 1.0 kg too light.
-- **The hold is not ready for a real robot.** One shoulder works at about 21.5 of 25 Nm during the carry. A cooler hold that computes the push at both contact points of each arm needs 23% less heat, but fewer centred boxes arrive (36 of 60).
+- **Feeling the load pays off.** The planner beats ignoring the load by 55 points out of 100 (95% interval 41 to 70), entirely through fewer failures: it delivers slightly fewer boxes. This was a secondary comparison.
+- **The main claim missed its pass mark.** The planner had to beat the best weight limits by 10 points, with an interval above zero. It reached +6.8 (-5.1 to +17.7). A box that fell while being put back was scored as a failure, although the plan can be read as 0 for it; scored that way it is +8.6 (-2.1 to +18.6), which misses too. The weight limits also use the weight felt in the lift.
+- **Contents and box size matter.** With realistic arm motors, 33 of 60 centred boxes were delivered, but only 21 of 60 when the contents slide. A box 4 cm narrower reads 1.0 kg too light.
+- **The hold is not ready for a real robot.** One shoulder works at about 21.5 of 25 Nm during the carry. A cooler hold that computes the push at both contact points of each arm needs 23% less heat, but it loses more centred boxes, and it lets boxes with sliding contents tilt badly.
 
 More: [guide and full results](v1/README.md), [arms with realistic motors](v1/ARMS.md), [rules of the main test](v1/PROTOCOL.md), [rules of the arm test](v1/ARMS_PROTOCOL.md).
 
@@ -96,7 +96,23 @@ The walking policy comes from [NVIDIA GR00T whole-body control](https://github.c
 
 # Grip control on top of a frozen humanoid policy
 
-**In MuJoCo, adding controlled hand forces to a frozen Unitree G1 box-carry policy raised its success rate over a grid of box masses and hand frictions from 20.3% to 45.1%, without changing the policy. The best constant squeeze, tuned on the same development starts, reaches 40.7%.** So most of the gain comes from squeezing at all, and the controller adds 4.4 points (95% interval 2.7 to 6.0). A small learned residual does better still (48.5%), and on a second base policy all four grip controllers I tested made things worse.
+**With good grip, the robot carries every box from 1 to 3 kg, where the original policy manages 72%. It starts to fail at about 4 kg, or when the box is slippery.** The policy itself is never changed; only controlled hand forces are added. Simulation (MuJoCo), 1400 runs per method:
+
+| Boxes | Runs | Frozen policy alone | Constant squeeze | **Controller (D)** | Small learned residual (E) |
+|---|---|---|---|---|---|
+| 1 to 3 kg, good grip | 300 | 72% | 100% | **100%** | 99.6% |
+| 3.5 kg, good grip | 100 | 0% | 97% | **98%** | 99% |
+| 4 to 5 kg, good grip | 300 | 0% | 27% | **36%** | 59% |
+| 1 to 3 kg, medium grip | 150 | 30% | 61% | **71%** | 66% |
+| 3.5 to 5 kg, medium grip | 200 | 0% | 0% | **3%** | 0% |
+| Any weight, very slippery | 350 | 6% | 0% | **4%** | 1% |
+| *Average over all* | *1400* | *20%* | *41%* | ***45%*** | *49%* |
+
+Good grip is a hand friction of 0.7 or 1.0, medium 0.5, very slippery 0.35. E is the mean of three training seeds.
+
+**Why test boxes that are too hard?** To find where the method stops working, and because easy boxes cannot tell the methods apart: up to 3 kg with good grip, the controller and the constant squeeze both reach 100%. The average depends on how many hard boxes are in the test, so it is not the chance of carrying a normal box. For 10 of the 28 combinations of weight and friction, no method got above 2%.
+
+**In numbers: adding controlled hand forces to a frozen Unitree G1 box-carry policy raised its success rate over a grid of box masses and hand frictions from 20.3% to 45.1%, without changing the policy. The best constant squeeze, tuned on the same development starts, reaches 40.7%.** So most of the gain comes from squeezing at all, and the controller adds 4.4 points (95% interval 2.7 to 6.0). A small learned residual does better still (48.5%), and on a second base policy all four grip controllers I tested made things worse.
 
 ![Same 3.5 kg box, same start: the frozen policy drops it, the grip controller carries it](media/compare.gif)
 
@@ -104,7 +120,7 @@ Research question: how much payload and friction robustness can be recovered fro
 
 ## Why the frozen policy fails
 
-With a 3.5 kg box the hands start sliding on the box 2.32 s into the episode. The box only reaches 0.32 m (the reference motion goes to 0.82 m) and the robot falls at 5.2 s. With 40 N of added squeeze per hand, the same start succeeds ([numbers](results/slip.csv)).
+With a 3.5 kg box the hands slide on the box from 2.32 s into the episode, just after it leaves the floor. The search for sliding starts once the box has risen 3 cm. The box only reaches 0.32 m (the reference motion goes to 0.82 m) and the robot falls at 5.2 s. With 40 N of added squeeze per hand, the same start succeeds ([numbers](results/slip.csv)).
 
 ![Contact forces and sliding speed, frozen policy against a 40 N squeeze](media/slip.png)
 
@@ -131,7 +147,7 @@ At each control step the QP (OSQP, about 1 ms) solves
 
 subject to, for each hand `h`, `5 ≤ n_h ≤ 60` N and `|forward_h|, |u_h| ≤ (mu/√2) n_h` (a linear friction cone), and for each arm joint `|tau_policy + J^T f| ≤ tau_max`. The wanted squeeze is `n* = 1.75 (1 + 0.5 p_slip) m g / (2 mu)`, clipped to the same limits. Development runs chose `alpha = 0` (no lift bias). Where the policy alone already exceeds a torque limit, the force may add up to 1 Nm more.
 
-The **estimator** is a small GRU that reads 0.5 s of joint positions, velocities, commanded torques, targets, IMU and motion phase, with added sensor noise. On held-out episodes it is off by 0.21 kg in mass (predicting the average: 1.25 kg) and 0.05 in hand friction (0.19), and its slip warning has 85% precision and 85% recall ([details](results/estimator.csv)). Hand friction and floor friction are drawn separately, so it cannot read one from the other.
+The **estimator** is a small GRU that reads 0.5 s of joint positions, velocities, commanded torques, targets, IMU and motion phase, with added sensor noise. On held-out episodes it is off by 0.21 kg in mass (predicting the average: 1.25 kg) and 0.05 in hand friction (0.19), and its slip signal has 85% precision and 85% recall ([details](results/estimator.csv)). That counts hands that are already sliding. As a pure warning, before any sliding, it is weaker: about 73% precision and 76% recall in a later check on 130 of the held-out episodes. Hand friction and floor friction are drawn separately, so it cannot read one from the other.
 
 | | Method | Knows mass and friction |
 |---|---|---|
@@ -175,7 +191,8 @@ All methods ran the same 1400 starts, so they can be compared start by start. **
 | S-est − B: knowing the load | −3.3 (−4.5 to −2.1) | 24 / 70 | 2 × 10<sup>-6</sup> |
 | D − S-est: adding the QP | +7.6 (+5.9 to +9.4) | 135 / 28 | 5 × 10<sup>-18</sup> |
 | D − D without slip: the slip signal | +1.5 (+0.3 to +2.7) | 44 / 23 | 0.014 |
-| D − C: estimated against true load | +2.4 (+0.8 to +3.9) | 86 / 53 | 0.0064 |
+| D − C: estimated load, slip signal and margin 1.75 against true load, no slip signal and margin 1.5 | +2.4 (+0.8 to +3.9) | 86 / 53 | 0.0064 |
+| D without slip − C: closer to estimated against true load (added later) | +0.9 (−0.5 to +2.2) | 65 / 53 | 0.31 |
 | D-total − D: counting the policy's own squeeze | −6.4 (−8.2 to −4.7) | 43 / 133 | 7 × 10<sup>-12</sup> |
 | E seed 1 − D | +2.4 (+0.5 to +4.4) | 112 / 78 | 0.016 |
 | E seed 2 − D | +4.3 (+2.6 to +6.0) | 115 / 55 | 5 × 10<sup>-6</sup> |
@@ -184,9 +201,9 @@ All methods ran the same 1400 starts, so they can be compared start by start. **
 The intervals resample whole seeds, because one seed gives all 28 cells the same start. The p-values ignore this, so they can look too certain. Data: [test_pairs.csv](results/test_pairs.csv).
 
 - **D beats the tuned constant squeeze, by a small margin.** It wins at hand friction 0.5 with 3 kg (70% against 0%) and at 0.7 with 4 to 4.5 kg. It loses at 0.5 with 1 kg (58% against 100%) and, averaged over masses, at friction 1.0 (72.6% against 74.3%).
-- **Knowing the load is not enough.** The same formula without the QP is worse than a constant 40 N. The gain only appears with the QP, which respects the torque limits and smooths the force.
+- **Knowing the load is not enough.** The same formula without the QP is worse than a constant 40 N. The gain only appears with the QP, which respects the torque limits. An earlier version of this text also credited its smoothing; in a small later check on development starts, switching the smoothing off changed little, while switching the torque limits off removed the gain.
 - **The learned residual is better than the QP.** All three seeds of E beat D, by 2.4 to 4.3 points. E is stronger with heavy boxes at friction 0.7 and 1.0; D is stronger at friction 0.5 with 3 kg (70% against 22%).
-- **C is not an upper bound.** With the true values it scored 2.4 points below D. I have not found out why.
+- **C is not an upper bound.** With the true values it scored 2.4 points below D, but the two also differ in the slip signal and in the margin. Without the slip signal the gap is 0.9 points and not clear (interval −0.5 to +2.2), so this does not show that estimates beat true values.
 - **Counting the policy's own squeeze made it worse.** D-total is 6.4 points below D. The formula is a workable rule for the *added* force, not a model of the total force.
 - **Added force can hurt.** With a 1 kg box at friction 0.35, the frozen policy succeeds 44% of the time, D 26% and B 2%.
 

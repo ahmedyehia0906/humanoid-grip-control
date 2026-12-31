@@ -13,7 +13,7 @@ The pass mark was fixed before the test: the planner had to beat the best weight
 interval above zero. **It did not: +6.8 points, interval -5.1 to +17.7** (400 unseen layouts; 100 points is the score of
 the planner with true values).
 
-| Method | Score | Delivered | Failed carries |
+| Method | Score | Delivered | Failed |
 |---|---|---|---|
 | Ignore the load | 0.36 | 1.32 | 0.96 |
 | Best weight limits | 0.79 | 1.22 | 0.43 |
@@ -23,18 +23,22 @@ the planner with true values).
 | True values, weight only | 0.84 | 1.28 | 0.44 |
 | True values | 0.89 | 1.30 | 0.41 |
 
-Per layout of three boxes. Score is delivered boxes minus failed carries.
+Per layout of three boxes. Score is delivered boxes minus failures.
+
+**How failures were counted.** A box that fell while being put back was scored -1, although the plan gives 0 for "a box that
+is put back". Over all layouts this concerns 29 of the planner's 180 failures and 20 of the 174 of the weight limits. Scored
+as 0, the main result is +8.6 points (-2.1 to +18.6). It misses the pass mark either way, and no other answer changes.
 
 - **What holds:** estimating the load during the lift is worth a lot. The planner beats ignoring the load by 55 points
-  (interval 41 to 70), mostly by avoiding failed carries. This was a secondary comparison.
+  (interval 41 to 70), entirely by avoiding failures; it delivers slightly fewer boxes (519 against 529). This was a secondary comparison.
 - **Not shown:** that looking ahead helps. The simpler success limit scored about the same (planner -2.3 points, interval
   -13.4 to +7.6).
 - **Undecided:** whether knowing friction improves decisions (+5.6 points with true values, interval -4.2 to +14.5).
   Friction clearly changes which boxes arrive, but that did not clearly turn into better decisions.
 
 **A likely reason (found after the test, not yet tested).** The carry model learned from single carries. For the first
-box of a layout it is right: 81% delivered, 80% predicted. For the second and third it is too optimistic: 72% and 69%
-delivered, 82% and 80% predicted. The next version should learn from carries inside full layouts, with new seeds for
+box of a layout it is right: 81% delivered, 79% predicted. For the second and third it is too optimistic: 72% and 69%
+delivered, 82% and 79% predicted. (All seven methods pooled.) The next version should learn from carries inside full layouts, with new seeds for
 fitting, development and test. The 400 layouts used here must not be used for scoring again.
 
 `media/v1_demo.mp4` shows one layout picked because it illustrates the decisions. It is not typical evidence.
@@ -63,7 +67,7 @@ included here.
   against 60 of 60 from the fixed start. Starting at step 40, from 53 cm away, fixes this.
 - **Weighing needs lifts that follow a walk.** The estimator of the main project, trained on the fixed start, read about
   0.8 kg too high. The network here is trained on 2,002 walk-in lifts and is off by 0.06 kg and 0.015 friction on 354
-  held-out ones.
+  held-out ones. In the three-box test the error is larger for the second and third box: 0.08 to 0.09 kg.
 
 ## Run it
 
@@ -96,7 +100,9 @@ The rules of the comparison were committed before the test was run: [PROTOCOL.md
 ## Limits
 
 - **Simulation only.** Box and robot positions come from the simulator, with 1 cm and 0.6 degrees of noise. There is no
-  camera or map building yet.
+  camera or map building yet. Box height, used to notice a lift or a drop, is exact.
+- **Single runs do not repeat exactly on another computer.** The recorded runs were made on Windows. On Linux 22 of 160 repeated
+  carries ended differently, while the totals agreed.
 - **The arms are held 10 times stiffer than HAIC's own gains,** and one shoulder works at about 21.5 of 25 Nm, which a real motor
   probably cannot do for long. An earlier test that blamed 8 ms of delay put the delay in the wrong place: [ARMS.md](ARMS.md).
 - **Slippery boxes often fail at the lift,** before the planner can help: 189 of 1,000 boxes in the carry data were never

@@ -56,3 +56,7 @@ interval over whole layouts (10,000 resamples).
 
 None to the skills, settings, rules, layouts or statistics. Only the film, the figure, the control panel's view and this
 guide changed. The analysis of the first, second and third box in the README was not planned and is exploratory.
+
+**Added after a review.** The code scores a box that falls while being put back as -1. The text above gives 0 for "a box that is
+put back" and does not mention a failed put-back. With 0 instead, *planner* minus *weight limits* is +8.6 points (-2.1 to +18.6)
+in place of +6.8 (-5.1 to +17.7). The pass mark is missed either way.
