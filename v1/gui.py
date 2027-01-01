@@ -19,6 +19,10 @@ from task import Task, random_layout, score
 PLAIN, CHOSEN = (225, 200, 150), (240, 150, 60)
 
 
+class Stopped(Exception):
+    """The operator pressed Stop. Not StopIteration: inside a generator Python turns that one into an error."""
+
+
 class Wish:
     """A decision rule that respects the operator's choice of slot, but may still refuse."""
 
@@ -38,7 +42,7 @@ class App:
         self.rules = rules(load_records(RECORDS), self.settings)
         self.task = Task(offset=self.settings["offset"], log=self.on_log)
         self.task.robot.on_step = self.on_step
-        self.server = viser.ViserServer(port=port)
+        self.server = viser.ViserServer(host="127.0.0.1", port=port)     # this computer only, not the network
         self.server.scene.set_up_direction("+z")
         self.server.initial_camera.position, self.server.initial_camera.look_at = (-3.2, -5.2, 4.6), (2.4, .2, 0.)
         self.server.scene.add_grid("/floor", width=14, height=10, cell_size=.5)
@@ -133,7 +137,7 @@ class App:
             rows = self.task.run(self.layout, self.wish, self.full_order())
             points, good, bad = score(rows)
             self.lines.append(f"**Finished:** {good} delivered, {bad} failed, score {points:+.0f}")
-        except StopIteration:
+        except Stopped:
             self.lines.append("**Stopped.**")
         except Exception as e:
             self.lines.append(f"**Error:** {e}")
@@ -152,7 +156,7 @@ class App:
         if not self.busy:
             return
         if self.stop:
-            raise StopIteration
+            raise Stopped
         if self.clock is None:
             self.clock = (time.perf_counter(), robot.t)
         if round(robot.t / .02) % 2 == 0:
