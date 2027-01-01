@@ -75,7 +75,7 @@ Windows, Python 3.11, on the CPU:
 
 ```powershell
 py -3.11 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt scikit-learn viser
+.venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python setup_third_party.py      # HAIC code and policy
 .venv\Scripts\python v1\get_walker.py          # NVIDIA's walking policies
 .venv\Scripts\python v1\gui.py                 # then open http://localhost:8080

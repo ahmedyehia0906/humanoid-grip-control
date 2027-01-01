@@ -75,7 +75,6 @@ From the repository root, in the environment of the main README (Python 3.11):
 
 ```powershell
 python setup_third_party.py                 # HAIC code and policy
-python -m pip install scikit-learn viser
 python v1/get_walker.py                     # NVIDIA's two walking policies
 python v1/gui.py                            # then open http://localhost:8080
 python v1/video.py media/v1.mp4 --seed 300063 --method "ignore load" planner
